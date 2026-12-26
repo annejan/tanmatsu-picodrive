@@ -594,6 +594,34 @@ Why the line does not go through the origin: a frame has a fixed part (the wait 
 copy to the panel's buffer) that the host count does not have, and the heavy frames are heavy in the
 68000 and in video loops that the P4 runs at a better rate than its average.
 
+### The set on the badge (2026-12-26, 17:16 to 17:32, build `0cff976`)
+
+Installed over 0.1.0: the release build of `0cff976` (1,094,208 bytes, 17 pages, 3 free; version string
+`v0.1.0-3-g0cff976`, ELF `64c5b0c33`), as revision 2. The 39 files went to `/sd/roms/{sms,gg,megadrive}`
+over badgelink one at a time, about 8 minutes; every size on the card is the staged size. Then six jobs
+by `autorun.txt`; record `docs/badge-runs/2026-12-26-homebrew.txt`, the six pictures in
+`2026-12-26-homebrew.png` (all six are the right scene: Lambo's car, Chunky Disaster's tunnel, Wing
+Warriors' "game over", Cheril Perils in play, Convolved, Kessler's "we've been watching you").
+
+| Job, 40 s each | Machine and Hz the app chose | Frames/s, drawn | ms a drawn frame | Longest | Over the frame time | Underruns |
+|---|---|---|---|---|---|---|
+| Lambo (PAL) | Master System 50 Hz | 49.8, 49.8 | 4.4 | 5.6 | 0 of 1995 | 0 |
+| Chunky Disaster (PAL) | Master System 50 Hz | 49.8, 49.8 | 5.0 | 6.6 | 0 of 1995 | 0 |
+| Wing Warriors | Game Gear 60 Hz | 59.8, 59.8 | 2.1 | 4.0 | 0 of 2393 | 0 |
+| Cheril Perils Classic (`.sg`) | Master System 60 Hz | 59.8, 59.8 | 4.7 | 6.1 | 0 of 2394 | 0 |
+| Convolved | Mega Drive 60 Hz | 59.8, 59.8 | 12.6 | 34.1 | 33 of 2397 | 0 |
+| The Kessler Incident, first 45 s | Mega Drive 60 Hz, loaded in 2.6 s | 59.8, 59.8 | 10.3 | 42.6 | 2 of 2696 | 0 |
+
+- **The name rule works on the badge**: both "(PAL)" files ran at 50 Hz with Machine "as the game asks"
+  and no `region=` in the job.
+- An SG-1000 file runs from `/sd/roms/sms`; the app's line calls the machine "Master System".
+- Wing Warriors wrote its battery RAM in play (a file in `/sd/picodrive/saves/gg`).
+- Convolved: 12.6 ms mean over its first 40 s against the PC's 3.97 M in its heaviest five seconds, which
+  the fit puts at 15.9 ms; every picture drawn, 1.4% of frames late.
+- Nobody watched or listened: the pictures are the panel's buffer read back, the sound is "no underrun".
+  The pad fix was not tried on the badge (it needs a hand that unplugs a mouse).
+- Left: 0.1.1's build installed, no `autorun.txt`, BadgeLink mode, claim released. No other app touched.
+
 ## What is in this folder
 
 - `SCOUT.md`: the verdict, the numbers, the risks, the first week.
