@@ -1,0 +1,48 @@
+# SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
+# SPDX-License-Identifier: MIT
+#
+# PicoDrive keeps its machine in static arrays: 1.25 MB, more than the
+# internal RAM has. The .bss of the component goes to PSRAM, except the files
+# named below. Needs CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y.
+#
+# Internal: the machine's own memory (pico: 68000 RAM, video RAM, Z80 RAM,
+# 138 KB), the line renderer's state, the CPU glue, the bus handlers, the
+# sound glue, and the port's own file. A name is a source file without its
+# ending, for every file of that name in the tree (pico/pico.c and
+# pico/pico/pico.c, pico/draw.c and pico/32x/draw.c).
+#
+# In PSRAM: the YM2612's tables (345 KB, and once more for the second chip
+# of port/pd_fm1.c), CZ80's flag tables (259 KB), FAME's jump table (256 KB),
+# the fast renderer's picture (100 KB), Sega CD and 32X. The chips' own
+# state (2 KB each) and the Z80's registers are named by symbol and stay
+# internal.
+#
+# ESP-IDF's own extram_bss scheme is in esp_wifi's linker.lf, which is only in
+# the build when Wi-Fi is: this component brings its own.
+
+[scheme:pd_extram_bss]
+entries:
+    bss -> extern_ram
+    common -> extern_ram
+
+[mapping:picodrive]
+archive: libpicodrive.a
+entries:
+    if ESP_ALLOW_BSS_SEG_EXTERNAL_MEMORY = y:
+        * (pd_extram_bss)
+        pd_core (default)
+        pd_stubs (default)
+        pd_fm (default)
+        pd_fm1:fm1_ym2612 (default)
+        ym2612:ym2612 (default)
+        cz80:CZ80 (default)
+        pico (default)
+        draw (default)
+        mode4 (default)
+        sek (default)
+        z80if (default)
+        memory (default)
+        videoport (default)
+        sms (default)
+        sound (default)
+        sn76496 (default)

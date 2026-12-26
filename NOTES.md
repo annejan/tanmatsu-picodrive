@@ -1,0 +1,706 @@
+# PicoDrive on the Tanmatsu: notes
+
+Commit ids marked "private history" are of the working history, which is not published ("The release,
+prepared").
+
+State, 2026-12-26 afternoon: Mega Drive, Master System and Game Gear run on the badge at full speed with
+every frame drawn, from test scripts with nobody at the badge ("Badge runs"). The app has a ROM list, a menu
+in the game, settings that stay, battery saves, save states, two players (pad and keys), three picture
+sizes, metadata, an icon and a CI file ("Towards a release"). No person has played it: keys, a pad, the
+controls are untested by hand; the owner saw and heard a scripted run and found both good ("Badge runs",
+14:45). Ten of the owner's Mega Drive games ran at full speed from a script. Nothing
+is published: no remote, no push, no release. The scout of 2026-12-25 is in SCOUT.md.
+
+## The task
+
+From the coordinator session, 2026-12-25: can PicoDrive run on the badge at full speed, go or no-go with
+measured numbers, PC only, one core for builds, no commercial ROMs, local commits only. The owner was away
+and had approved the scout. No question was asked.
+
+## Decisions
+
+- Upstream: `irixxxx/picodrive` `ea492ccd` (2026-12-22). `notaz/picodrive` HEAD is an ancestor of it.
+- C cores: FAME/C for the 68000 and CZ80 for the Z80, as upstream's plain C build picks them. Musashi was
+  built once for the comparison and lost (SCOUT.md).
+- Measured through the libretro build and a frontend of our own (`scout/harness.c`), not through upstream's
+  SDL frontend: the libretro API gives frames, sound, save states and options without a window.
+- ROMs: only free ones from their authors' pages (table in SCOUT.md). The Sega CD BIOS is the owner's own file, copied
+  into the ignored `bios/` folder. `roms/`, `bios/`, `upstream/` and `build/` are in `.gitignore`.
+- The SNES core of tanmatsu-snes was built on the PC as well (`scout/snes-calib/`), read-only from that
+  project's submodule, so that one run on the badge can later link host instructions to milliseconds.
+
+## The port (2026-12-26)
+
+The owner, through the coordinator, 2026-12-26 about 03:10: "let's go on OpenTTD and Mega Drive etc". The
+coordinator's order: Master System and Game Gear first, then Mega Drive with the scout's cuts; a test ROM on
+the badge proven by a frame dump, with frames a second and the time per part; sound paced by the audio
+clock; keys, USB pad, three and six buttons; ROM list, battery saves, save states; scaling, whole multiples
+first. Sega CD only after all that; 32X is out. The owner slept: no question was asked, open points are
+below.
+
+Decisions:
+
+- Scaffold: tanmatsu-port-kit's `examples/minimal` (CC0), the kit as a submodule at `port-kit/` (`c2030ba`).
+  Nothing was copied from tanmatsu-snes: its port files are GPL-3.0-or-later, which PicoDrive's licence
+  does not go with.
+- PicoDrive is the unchanged submodule `components/picodrive/picodrive` (`ea492ccd`). Everything the port
+  needs from it is done from outside: `sources.txt` (the file list), `port/pd_core.c` (platform functions,
+  load, frame, pads, saves), the linker's `--wrap` (`wraps.txt`) for the timers and the sound hand-over.
+- `-DNO_32X` no longer compiles upstream (`pico/state.c`, `draw.c`, `memory.c` use 32X names without the
+  guard). The 32X and Sega CD files are in the build; `pd_core_load()` refuses those media. The cost is
+  code size only.
+- Sound at 32 kHz (`CONFIG_TPK_AUDIO_SAMPLE_RATE`), run at the rate the codec is measured to have. The
+  YM2612 costs by the sample (SCOUT.md).
+- The YM2612 on core 1, one frame behind (`port/pd_fm.c`, `pd_fm1.c`). PicoDrive's chip is one global that
+  the emulator's core reads between the chip's calls (address latch, timers, status, DAC), so the worker
+  gets a second chip: `ym2612.c` compiled once more under other names. The emulator's task writes down
+  register writes and render lengths; the worker plays them a frame later and runs PicoDrive's own mixer
+  on PSG, DAC and FM together. On the host the sound is the same sample for sample, also through a save
+  state, and the state files are the same (`tools/host/pd_host` with `PD_FM1=1` against without).
+- Static data: 1.03 MB of tables in PSRAM, 0.2 MB of machine state internal (`linker.lf`).
+- The picture: PicoDrive draws RGB565 into a 320x240 picture of the kit, and the kit's PPA path scales the
+  part that holds the game. Whole multiples (the default): the part is padded with black lines to 240 (or
+  160 for the Game Gear), which is exactly twice (three times) on the 480 lines of the panel: 640x448 for
+  the Mega Drive, 512x384 for the Master System, 480x432 for the Game Gear. F4: as large as fits (2.125
+  and 2.5 and 3.3 times, in the PPA's steps of 1/16).
+- ROM folders are the ones the coordinator named: `/sd/roms/megadrive`, `/sd/roms/sms`, `/sd/roms/gg`. The
+  siblings use one folder per app (`/sd/snes`). Saves, states, log and test files: `/sd/picodrive`.
+- Test ROMs are in `~/Projects/tanmatsu-picodrive-testroms`, outside the repository: the free ones the
+  scout fetched from their authors' pages (table in SCOUT.md), and `tpk-bars.gg` and `tpk-bars.sms`, which
+  `tools/testrom/make_testrom.py` writes: free Game Gear homebrew from an author's own page was not found
+  quickly, and a ROM of our own has a picture whose content is known.
+
+Not done, not verified (see also "Badge runs" and "Towards a release"):
+
+- The Master System FM unit (YM2413) runs on the emulator's core, never measured.
+- Two USB pads: the kit's HID host keeps one pad's state. Two players are the pad and the keys.
+
+## Towards a release (2026-12-26, afternoon)
+
+The owner, through the coordinator, about 12:15: "let's go work on everything a bit more unless it ready to
+publish after test play". The order: bring the port to a build that is ready to publish once the owner has
+played it. Nothing is published: local commits only.
+
+What was added, and how each was checked:
+
+- **Input** is `main/input.c`, with nothing of the hardware in it. `tools/host/test_input.sh` runs it on
+  the PC with the board support's own `bsp_input_event_t` and the kit's `gamepad_report_t`: every key of
+  the pad, the space bars, three keys at once, each pad button by its place, stick and dead zone, a report
+  that is not the pad's, the pad pulled out with a button down, the menu chord, two players, the repeat of
+  a held direction across the clock's wrap. Not checked by anything: that the badge sends those events for
+  those keys (the mapping is the one of the first night, which nobody has pressed either).
+- **Two players**: one USB pad is all the kit's HID host keeps. The menu's "Players" makes the pad
+  player 1 and the keys player 2 while a pad is in.
+- **The menu** (Esc; on a pad Mode held and then Start, or the home button): back, save state, load
+  state, reset, picture, pad, players, machine, drawing, stop. A test job opens it (`menu`) and dumps its
+  picture: `docs/badge-runs/2026-12-26-menu.png`.
+- **Settings** (`main/settings.c`, `/sd/picodrive/settings.txt`): picture, volume, machine, pad, players,
+  drawing. Written when the menu closes and when a game stops. Proven on the badge by a test's `set` line
+  and a second start ("Badge runs").
+- **Battery saves and states** (`main/safefile.c`): written as `.new`, renamed to `.tmp` when complete,
+  then to the name. A read without the file takes a `.tmp`. Host test: power lost during the first write,
+  during a later write, between the remove and the rename. In a folder for each system
+  (`saves/megadrive`, `saves/sms`, `saves/gg`): the first badge run of the day showed the Master System
+  test ROM reading the Mega Drive one's save, both being `tpk-sram`.
+- **States beside the game**: `pd_core_state_to_memory()` and `_from_memory()` give PicoDrive's state code
+  a file in memory; the saver task has the card. The bytes are those of the file (`tools/host/check.sh`
+  compares them for every test ROM). A load that fails goes back to the game as it was.
+- **Silence**: a task on core 1 writes silence to the ring while no game runs (list, load, menu), after a
+  slope of 8 ms from the last sample. The count of underruns in play is then the ring's count during the
+  game loop alone.
+- **Picture**: whole pixels, fill the panel, television shape (the kit's `tpk_display_set_pixel_aspect()`
+  before each picture: 7/8 for the 256 pixel modes, 35/32 for the Mega Drive's 320 pixel mode, 1 for the
+  Game Gear).
+- **Machine**: `PicoIn.regionOverride`, for the next start of a game. Host: the 240p suite at 50 Hz with
+  240 lines when Europe is chosen.
+- **ROM folders**: the card has no `/sd/roms` (read-only look, 2026-12-26 12:40); the owner's other
+  emulators have a folder each (`/sd/snes`, `/sd/nes_roms`). `/sd/roms/megadrive`, `sms` and `gg` stay, on
+  the coordinator's word, and `genesis`, `md`, `mastersystem` and `gamegear` are read too.
+- **A new player**: a screen that names the folders when there is no game or no card; README; icon
+  (`tools/mkicon.py`, own drawing); `metadata/metadata.json` and `metadata/LICENSE`; REUSE passes
+  (`reuse lint`); `.github/workflows/build.yml` (REUSE, host tests, release build; never run: there is no
+  remote).
+- A review by a second agent of the commit found eight risks; six were fixed (a battery save that could
+  land under the next game's name, a part of a file read as a save after a first write that lost power, a
+  failed state load, seeks past the end of a state, the hand-over flags, unchecked allocations). Two were
+  left: a pad report that is not the pad's keeps the buttons as they were (meant so), and Start pressed
+  before Mode reaches the game for some frames (the README says Mode first).
+
+Sega CD, a look only (nothing built): the files are in the binary already and `pd_core_load()` refuses the
+media. It would take: the BIOS from the card (the owner's own); disc images read from the card in play
+(`.cue` with `.bin`, `.iso`; CHD would add libchdr, 195 KB); CD music (audio tracks as raw `.bin` are free,
+MP3 or Ogg tracks need a decoder on core 1; the Ogg calls are stubs now); 1.6 MB more memory; the second
+68000. Speed, from the scout's counts and this port's measured 4.0 ms per million host instructions (an
+estimate, not a measurement): a menu 8 ms, the BIOS logo with the scaling chip 22 ms, or 18 ms with the
+sound on core 1, against 16.7. So: full speed in plain scenes, every second frame drawn where the scaling
+chip works. No free Sega CD game is at hand to measure with (the 240p suite's disc is a still menu).
+
+## Licence record (for the owner, before any release)
+
+This is a record, not a decision. Nothing was published.
+
+What is in a binary of this app, and under what:
+
+| Part | Licence |
+|---|---|
+| PicoDrive core (`pico/`), FAME/C, CZ80, YM2612, SN76496, mixer | PicoDrive's `COPYING` (`LICENSE`); `ym2612.c`, `sn76496.c` and `mix.c` come from MAME under the same kind of terms; `famec.c` and `cz80.c` carry no licence text of their own and fall under `COPYING` |
+| emu2413 (Master System FM) | MIT |
+| zlib, unzip | zlib licence |
+| `pico/sound/resampler.c` | GPL-2.0-or-later or MAME licence, at the user's choice; the MAME choice is the one that fits |
+| This port's files, the port kit, badge-bsp, hid-host | MIT (some kit files BSD-2-Clause, CC0-1.0) |
+| ESP-IDF, usb, usb_host_hid | Apache-2.0 (FreeRTOS MIT, newlib BSD) |
+| The font in `main/font8x8.h` | public domain |
+
+What `COPYING` asks, in its words: "Redistributions may not be sold, nor may they be used in a commercial
+product or activity"; "Redistributions that are modified from the original source must include the complete
+source code, including the source code for all components used by a binary built from the modified
+sources" (not what normally comes with the operating system's major components); and the notice and the
+conditions must be in the documentation or other materials of a distribution.
+
+What that means here:
+
+- Linking: the permissive parts (ESP-IDF, the kit, the BSP, this port) may be combined with PicoDrive; the
+  binary as a whole is then under PicoDrive's terms. GPL code may not be linked in: the GPL does not allow
+  the no-sale condition on the combined work. None is linked (the kit's and the BSP's licences were
+  checked; pax-gfx is not used; nothing comes from tanmatsu-snes's GPL files).
+- The app repository: a binary there is a redistribution. It must be free of charge and not part of a
+  commercial product or activity. Whether the badge's app repository, run beside a badge that is sold, is
+  such an activity is the owner's call (and badge.team's). The precedent is tanmatsu-snes, published there
+  with a core under the Snes9x licence, which has the same no-sale condition.
+- Source: the binary is built from PicoDrive plus our files, which reads as "modified from the original
+  source". The complete source of every component of the binary must then come with it: this repository
+  with its two submodules pinned, the managed components pinned by `dependencies.lock`, and ESP-IDF
+  v6.0.2. All are public. A release would have to say where each is (the metadata's repository field, and
+  the README).
+- Notice: the README names the terms and `LICENSE` has the text. A release's
+  description should say "no commercial use" in plain words.
+- The metadata's licence field would be `LicenseRef-PicoDrive`, as tanmatsu-snes has `LicenseRef-Snes9x`.
+- ROMs: none are in the repository or would be in a release.
+
+## Badge protocol (this session)
+
+The badge was shared with other workers (rr-port, rct-port, descent-port, themehospital-port,
+openttd-port). Rules given: read `badge_status` before every step; claim only when USB is `badgelink` and
+the badge is plainly free, as "picodrive-port", at most 8 minutes, SD folder `/sd/picodrive` only; the
+release workers go first; uninstall the app after each round (AppFS had about 13 pages free); no serial
+flash, ever. Tests run from `/sd/picodrive/autorun.txt` (format in `main/main.c`, `read_autorun()`); test
+ROMs go to `/sd/picodrive/test/`, never into `/sd/roms`.
+
+## Badge runs
+
+### 2026-12-26 04:39, Master System and Game Gear (release build without the 68000 core, 797,712 bytes)
+
+Build of private history `a43fa50` plus the `MD=0` change (committed after as the next commit), ELF `e1655aa3e`,
+installed over badgelink, started by slug, run from `autorun.txt`, nobody at the badge. The record is
+`docs/badge-runs/2026-12-26-sms-gg-record.txt`. Measured on the badge:
+
+| ROM | System | Frames a second | Drawn | ms a drawn frame | Z80 | Video | PSG |
+|---|---|---|---|---|---|---|---|
+| SMS Test Suite 0.38 (menu) | Master System | 60.1 | 59.9 | 4.1 (4.0 without the part timers) | 0.9 | 2.7 | 0.2 |
+| `tpk-bars.gg` (ours) | Game Gear | 60.2 | 59.9 | 2.2 (2.1 without) | 0.5 | 1.2 | 0.2 |
+| `tpk-bars.sms` (ours), every frame drawn | Master System | 60.3 | 60.3 | 3.6 | | | |
+
+- Pictures: frame dumps `shot1.raw` (the test suite's menu, 256 wide in 240 lines), `shot3.raw` (the
+  bars, 160x160: whole multiple) and `shot4.raw` (160x144: fit) were fetched and looked at: the menu
+  text and the 16 colours of the bars are right. The dumps are the pictures as the app made them, not
+  a photograph of the panel: nobody saw the panel.
+- Pace: 60 frames a second from the sound ring, at the codec's measured rate; the panel showed 59.5 to
+  60.2 pictures a second. A frame that is not drawn costs 1.7 ms (1.2 on the Game Gear).
+- Sound: the ring ran dry 86 times before the first frame and 15 to 30 times at each change of ROM
+  (the load); none while a ROM ran (the count stays the same between the lines of one job). Nobody
+  listened: that the sound is right is not verified.
+- Memory while a ROM runs: 84 KB of internal RAM free (largest block 63 KB), 29.6 MB of PSRAM free,
+  13.7 KB of the main task's 32 KB stack left.
+- A Mega Drive ROM in this build is refused with a message (job 6).
+- The scout's question, host instructions to P4 time: the test suite's menu costs 1.04 M host
+  instructions a frame on the PC (SCOUT.md, at 44.1 kHz) and 4.0 ms here at 32 kHz: about 3.9 ms a
+  million, better than the scout's central 5.6. One pair, Z80 and the mode 4 renderer only; the 68000
+  with its 256 KB jump table in PSRAM is not measured.
+
+### 2026-12-26 05:45, Mega Drive (release build, 1,085,456 bytes, 17 AppFS pages)
+
+Build of private history `7cafedc` plus the test jobs' state step, ELF `5c8f2fd87`. Two runs from `autorun.txt`,
+nobody at the badge; records in `docs/badge-runs/2026-12-26-megadrive-record.txt` and
+`-megadrive-demo-record.txt`. Sound at the codec's measured rate (asked 32 kHz), accurate renderer,
+YM2612 on core 1 unless said. Measured on the badge:
+
+| ROM | Frames a second | Drawn | ms a drawn frame | Budget | 68000 | Z80 | Video | FM | PSG |
+|---|---|---|---|---|---|---|---|---|---|
+| 240p Test Suite 1.32, menu (light) | 60.6 | 60.1 | 9.0 | 16.7 | 3.2 | 0.0 | 5.2 | 0.2 on core 1 | 0.2 |
+| Project MD in play (heavy game scene) | 59.4 to 60.1 | 59.1 to 60.0 | 10.6 to 10.8 | 16.7 | 3.2 | 1.3 | 5.5 | 2.1 on core 1 | 0.2 |
+| the same, YM2612 on the emulator's core | 60.0 | 59.9 | 12.2 | 16.7 | 3.1 | 1.3 | 5.5 | 1.6 | 0.2 |
+| the same, fast renderer | 60.1 | 60.0 | 9.6 | 16.7 | 3.4 | 1.5 | 4.1 | 2.3 on core 1 | 0.2 |
+| Overdrive (Titan, PAL demo), first 75 s | 50.0 | 49.9 | 10.8 mean, 17.2 in its heaviest 6 s | 20.0 | 3.1 (5.5) | 1.5 | 5.5 (8.9) | 2.5 on core 1 | 0.2 |
+
+- Every frame was drawn at full speed in all of them; the worst 2 s of the demo left 2.8 ms of the 20.
+- A frame that is not drawn costs 4.9 ms (Project MD; few were skipped, so this is from a few frames).
+- The part timers cost about 0.2 ms a frame (10.8 with, 10.6 without).
+- YM2612 on core 1 saves 1.4 to 1.6 ms a frame on the emulator's core; on core 1 the same work takes
+  2.1 ms against 1.6 (it shares the core with the panel and the sound output, and its tables are in
+  PSRAM).
+- Fast renderer: 1.2 ms less in this game (video 4.1 against 5.5), with 1738 wrong pixels in the PC
+  comparison of one frame. Not worth being the default at these numbers.
+- Pictures: `shot1.raw` (240p suite menu), `shot2.raw` (Project MD in play after the state load) and the
+  demo's were fetched and looked at.
+- Save states on the card: Mega Drive save 380 ms, load 115 ms; Master System 210 and 52 ms; Game Gear
+  243 and 52 ms. All reported done, and the game ran on after the load. A save stops the sound for its
+  length (23 ring underruns).
+- Sound ring: dry only while a ROM loads (45 to 120 times, the 3.9 MB demo the most) and at a state
+  save; never while a ROM ran. Nobody listened: that the sound is right is not verified on the badge
+  (on the PC the samples are the same as PicoDrive's own).
+- Memory with a Mega Drive ROM: 84 KB internal free (largest block 63 KB), 14.1 KB of the main stack
+  left.
+- Host instructions to P4 time, with the 68000: Project MD at 32 kHz is 3.04 M host instructions a frame
+  (SCOUT.md) and 12.2 ms on one core: 4.0 ms a million. The scout's central guess was 5.6, its
+  pessimistic 10.
+
+Not run on the badge, in any build: the keys, a USB pad, the ROM list and its messages, battery saves,
+F1 to F5, the debug build (19 pages: no room), a 4 MB or larger commercial-size game, Overdrive 2 (8 MB,
+two minutes of upload), a game with the DAC in heavy use, two-player pads. The badge was left as found:
+the app uninstalled both times; the test ROMs and records are in `/sd/picodrive`.
+
+AppFS: the Mega Drive build needs 17 pages; the shared badge had 14 free until rct-port's own app
+shrank. A debug build (19 pages) never fitted. The 68000 core is 287 KB of that and does not shrink
+(`-Os`: 271 KB).
+
+### 2026-12-26 12:38, the afternoon's first build (release, 1,093,488 bytes, 17 AppFS pages, ELF `413e046e9`)
+
+The build before private history `75719e0`: all of that commit but the save folders for each system and the shorter
+record lines. Two starts from `autorun.txt`, nobody at the badge. Records:
+`docs/badge-runs/2026-12-26-afternoon-runA-record.txt` and `-runB-record.txt`; the menu's picture:
+`docs/badge-runs/2026-12-26-menu.png`.
+
+Run A: `set picture=2 volume=45`, then `tpk-sram.md` 4 s, `tpk-sram.sms` 4 s, Project MD 36 s with `state`
+and `menu`. Run B, a new start of the app: `tpk-sram.md` 4 s, `tpk-sram.sms` 4 s with `tv`, the SMS Test
+Suite 8 s with `tv`, Overdrive 75 s with `region=1` (the PAL demo on a 60 Hz machine).
+
+| What | Result (measured on the badge) |
+|---|---|
+| Settings | run A: "settings not on the card, defaults ... (after the test's set line)"; run B: "settings read from the card: picture=2 volume=45" |
+| Battery RAM, written in play and read after a restart | run A: no file for the Mega Drive ROM, which counts its first start (byte 1 becomes 1) and the saver writes it in play; run B, after the restart: "1024 bytes read from the card", byte 1 is 1 before the ROM runs. One fault: the Master System ROM read and wrote the Mega Drive ROM's file in both runs (same name, so its byte 0 counted on the same file): fixed after, by a folder for each system, not yet run on the badge |
+| State save, Project MD | 141,191 bytes; 31 ms in the game's frame for the copy, 500 ms on the card beside the game |
+| State load | 87 ms on the card beside the game, 0 ms (rounded) in the frame that takes it |
+| The menu in a game | opened by the job for 2 s, picture dumped, game went on at 60 frames a second |
+| Project MD in play | 59.0 frames/s over the run, 10.6 ms a drawn frame, longest 13.0 ms, none over 16.6 ms |
+| Overdrive at 60 Hz | 4494 frames in 75.0 s: 59.9 frames/s, every frame drawn, 10.0 ms mean; 16.2 ms mean over its heaviest 6 s; 14 of 4494 drawn frames over 16.6 ms; no frame skipped; the sound ring never ran dry in play |
+| Master System, television shape | 59.9 frames/s, 4.0 ms (the shape itself is not in a dump: it is made after it) |
+| Loads | Overdrive (3.9 MB) 1.8 s, Project MD 0.44 s, the small ROMs 0.1 to 0.2 s |
+| Underruns | 75 at the start of the app (before the silence task runs, while the codec's rate is measured), then none in play outside the state save (31) and load (4) |
+
+Two things in that run were the test's own doing, and are changed in the build after it:
+
+- The game stood still for about 0.5 s at the state save (45 frames/s in that 2 s of the record, 31
+  underruns). The job wrote a line to the record on the card at that moment, and that write waited for the
+  saver's. The line now comes when the saver is done. Whether a save is free of a stall without it is
+  **not yet measured**.
+- The record's lines were cut at about 256 characters; they are two lines now.
+
+The microphone (`badge_listen`, 25 s during run A, volume 45): -56 to -60 dBFS with no steady tone. That is
+the room's level: the microphone did not tell the game's sound from silence. Sound by ear stays open.
+
+### 2026-12-26 14:45, the owner's games (release build of private history `8536e2b`, 1,093,936 bytes, 17 pages, ELF `ca0a4f880`)
+
+The owner's card was back in with ten Mega Drive games of their own in `/sd/roms/megadrive` (read only;
+none is in this repository). Three starts from `autorun.txt`, sound at volume 45, whole pixels. Each game
+got a script of Start presses and then Right with B and C; Vectorman and Comix Zone reached play (checked
+on the PC with the same script first), the others were in their title, demo or first scene. Records:
+`docs/badge-runs/2026-12-26-games-runE-record.txt`, `-runF-` and `-runG-`.
+
+| Game | Seconds | Frames/s (drawn) | ms a drawn frame, mean | Drawn frames over budget | Underruns in play |
+|---|---|---|---|---|---|
+| Vectorman | 62 | 59.9 (59.8) | 12.7; 14.5 in play | 12 of 3712 | 1 (at the state save) |
+| Comix Zone | 55 | 59.9 (59.8) | 11.6; 12.7 at most over 2 s | 1 of 3295 | 0 |
+| Ecco the Dolphin | 28 | 59.9 (59.9) | 9.8 | 2 of 1680 | 0 |
+| Shinobi III | 28 | 59.9 (59.9) | 10.4 | 2 of 1680 | 0 |
+| Golden Axe | 28 | 59.9 (59.9) | 8.1 | 1 of 1681 | 0 |
+| Altered Beast | 28 | 59.9 (59.9) | 9.2 | 8 of 1680 | 0 |
+| Golden Axe II | 15 | 59.9 (59.9) | 8.1 | 1 of 902 | 0 |
+| Golden Axe III (a 50 Hz machine by the ROM's region) | 15 | 49.9 (49.9) | 9.8 of 20.0 | 1 of 752 | 0 |
+| Crack Down | 15 | 59.9 (59.9) | 8.9 | 1 of 902 | 0 |
+| Gain Ground | 15 | 59.9 (59.9) | 9.5 | 1 of 902 | 0 |
+
+The budget is 16.6 ms (20.0 at 50 Hz). Every game has one drawn frame of 23 to 56 ms, most likely its
+first (not looked into); the sound ring carried it. The YM2612 on core 1 took 1.1 to 3.9 ms a frame.
+
+The owed tests, on the same build:
+
+- **Battery RAM with a folder for each system**: first start "no file" for both test ROMs, written in play
+  (sums `9e298c41` and `e0ff7bdf`); second start: "1024 bytes read", sum `9e298c41`, and "32768 bytes
+  read", sum `e0ff7bdf`: each ROM got its own file back.
+- **State save during music, without the record's write in the frame**: Vectorman 43 ms in the game's
+  frame for the copy, 496 ms on the card beside the game, 1 underrun, 59.9 frames/s in those 2 s (2 frames
+  not drawn); Comix Zone 31 ms and 465 ms, no underrun. Loads: 101 ms on the card, 32 ms in the frame that
+  takes the state, no underrun. So the 0.5 s stall of the 12:38 run was the test's own write, as thought.
+- **Settings**: read from the card at each start.
+- **Sound**: `badge_listen` during run E: -49 dBFS before the game, -32 to -36 dBFS from the second
+  Vectorman started.
+- **Pictures**: dumps looked at for Golden Axe (in play) and Golden Axe III (player choice): right.
+
+**A person's check.** The owner watched the badge during run E (Vectorman, then Comix Zone; 14:45 to
+14:47) or the start of run F (the two test ROMs, then Ecco the Dolphin from 14:48:30): the messages came
+through the coordinator at about 14:47 and 14:47:30, which puts them at Vectorman and Comix Zone. Their
+words: "SEGA looks great imo" and "sounds great too". That is a person's check of the picture on the panel
+and of the sound from the speaker, for build `ca0a4f880`, with whole pixels at volume 45. It says nothing
+about the keys, a pad, the list, the menu or play by hand: the script pressed the buttons. Later the
+coordinator passed on a third remark about that run: "very SEGA sounding".
+
+**The owner's play test by hand**, 2026-12-26 after 15:40, on the same installed build (ELF `ca0a4f880`),
+with their own Mega Drive games. The coordinator had asked them to try PicoDrive's F2, F3, F4 and a USB
+controller; the answer: "loading, saving, picture size, keyboard and USB controller all work <3". The
+coordinator reads these words as being about PicoDrive and was confirming that with the owner when this
+was written. Taken so, checked by hand: the keyboard, a USB controller, saving and loading a state,
+the picture size. Not checked by hand, as far as the words go: a battery save across a restart (by script
+only), two players, the menu's other lines (pad, players, machine, drawing, reset), the television shape
+by eye, a Master System or Game Gear game, a long session. (A remark about F2 and F3 doing nothing, seen
+in passing, was about another port.)
+
+Not done in this slot: Overdrive 2 (8 MB, SSF2 mapper: the upload alone is two minutes), the television
+shape seen on the panel (the camera showed a black picture: not aimed at the badge), a time split per
+part for Vectorman.
+
+After the slot: the release build `ca0a4f880` stays installed (17 pages; 42 free), no test script is on
+the card, `settings.txt` is back to the defaults (whole pixels, volume 60), the badge is in BadgeLink mode
+in the launcher. The saves folder holds the test's state files of Vectorman and Comix Zone.
+
+## The release, prepared (2026-12-26, nothing published)
+
+The owner's word, through the coordinator, about 15:30: publish as the SNES emulator was, free of charge
+and with the source beside the binary, after their test play. Until the owner has played and says so:
+no repository on GitHub, no push, no tag, no pull request.
+
+Prepared:
+
+- Version 0.1.0: `metadata/metadata.json`, `CHANGELOG.md` (dated 2026-12-26, with what was tested).
+- `LICENSE` and `metadata/LICENSE` (the same text: our words, then PicoDrive's `COPYING`); the README's
+  "Licence: free, not for sale".
+- The app repository's validator (`.validator/validate.js`, schema of 2026-12-26) passes on
+  `metadata/metadata.json`. It allows no comma in the description and at most 256 characters.
+- The branch is `main`, which the CI file builds; a `v*` tag makes a GitHub release with `picodrive.bin`.
+- A store folder beside this repository, `~/Projects/tanmatsu-picodrive-store`: the app repository's
+  entry (`com.annejan.picodrive/`), the release notes, the pull request text, and `build-info.txt` with
+  the commit, size and checksum of the binary in it.
+
+**One public commit.** The owner, through the coordinator, about 15:40: publish the code as one clean
+first commit, without the older history. So:
+
+- `main` is one root commit with the whole tree, and the two submodules at the commits they had. It is
+  the only branch that is ever pushed.
+- The working history (every commit from the scout to the preparation of the release) stays in this repository on
+  the branch `private/history`, which is never pushed. Where these notes say "private history" with a
+  commit id, the commit is there and is not public.
+- Why: the working history holds a path in the owner's home folder (an `.IDF_PATH` file of one early
+  commit) and the name of the folder where the owner keeps BIOS files (early texts of `SCOUT.md` and
+  `NOTES.md`). Neither is in the tree of `main`.
+- Checked on a clone of `main` alone (`git clone --single-branch --branch main`): 1 commit; no object of
+  the clone holds the home path or the BIOS folder's name (every blob, tree and commit read with
+  `git cat-file` and searched); no ROM, BIOS, save, state or dump among the file names; no
+  `Claude-Session` line.
+- A guard in this clone, `.git/hooks/pre-push`, refuses a push of anything but `main` and `v*` tags. It
+  is local: another clone of this folder does not have it. The commands below name `main` and the tag,
+  never `--all`, `--mirror` or `--tags`.
+
+**Is the release what the owner plays?** The build on the badge is private history `8536e2b` (ELF
+`ca0a4f880`). From there to `main`, `git diff 8536e2b refs/heads/main -- main components sdkconfigs CMakeLists.txt
+Makefile partition_tables dependencies.lock .gitmodules port-kit` shows two changed lines, both comments
+(the licence file's name in `pd_core.c` and `pd_fm1.c`). Everything else that changed is text, metadata
+and CI. A binary built later differs in what the build stamps into it: the version (from `git describe`:
+a commit id now, `v0.1.0` at the tag), the build's date and time, and the checksums over them.
+`build-info.txt` in the store folder says how the two binaries compare, byte for byte. The binary of the
+pull request is the one GitHub's CI builds at the tag: it should run on the badge once before the pull
+request is opened.
+
+**The commands, in order** (by the owner or the session the owner talks to; a sub-agent's `gh repo
+create` was refused in a sibling port):
+
+```sh
+cd ~/Projects/tanmatsu-picodrive
+git switch main
+git status --short                      # must print nothing
+git rev-list --count refs/heads/main    # 1: never the private history
+                                        # ("main" alone is also the folder main/: git asks which)
+tools/host/test_input.sh && tools/host/check.sh ~/Projects/tanmatsu-picodrive-testroms && reuse lint
+
+# 1. (done: the changelog's date and tests are in the one commit of main)
+
+# 2. the repository, public: the licence asks for the source beside the binary
+gh repo create annejan/tanmatsu-picodrive --public --source . --remote origin \
+  --description "Sega Mega Drive, Master System and Game Gear on the Tanmatsu badge (PicoDrive). Free, not for commercial use."
+git push -u origin refs/heads/main:refs/heads/main   # main only: no --all, no --mirror
+gh run watch                            # REUSE, host tests, release build: all green
+
+# 3. the tag; CI builds it and makes the release with picodrive.bin
+git tag -a v0.1.0 -m "PicoDrive for the Tanmatsu 0.1.0" refs/heads/main
+git push origin v0.1.0                  # this tag only: no --tags
+gh run watch
+gh release edit v0.1.0 --notes-file ../tanmatsu-picodrive-store/release-notes.md
+
+# 4. CI's binary into the store folder, and once on the badge
+gh release download v0.1.0 -p picodrive.bin -D ../tanmatsu-picodrive-store/com.annejan.picodrive --clobber
+#    install it over badgelink (never a serial flash), start a game, then fill in the two FILL IN
+#    lines of ../tanmatsu-picodrive-store/pull-request.md
+
+# 5. the app repository
+cd ~/Projects/app-repository
+git fetch upstream && git switch -c add-picodrive-0.1.0 upstream/main
+cp -r ../tanmatsu-picodrive-store/com.annejan.picodrive .
+(cd .validator && npm install && node validate.js ../com.annejan.picodrive/metadata.json)
+git add com.annejan.picodrive && git commit -m "Add PicoDrive 0.1.0"
+git push -u origin add-picodrive-0.1.0
+gh pr create -R Nicolai-Electronics/app-repository --head annejan:add-picodrive-0.1.0 \
+  --title "Add PicoDrive 0.1.0" --body-file ../tanmatsu-picodrive-store/pull-request.md
+```
+
+The pull request's body: the title line at the top of `pull-request.md` is for `--title`; take it out of
+the body. Check the app repository's default branch name before step 5.
+
+## What is in this folder
+
+- `SCOUT.md`: the verdict, the numbers, the risks, the first week.
+- `scout/harness.c`, `build-harness.sh`: the headless libretro frontend.
+- `scout/windows.py`: light and heavy windows from a per-frame count.
+- `scout/cg.sh`, `cgsplit.py`: callgrind on a window and the split per part.
+- `scout/heap.sh`: peak heap and the core's own `mmap` calls.
+- `scout/rv32-objects.sh`: every file of a host build compiled again for RV32, and a trial link.
+- `scout/snes-calib/harness_snes.c`: the SNES core on the PC with the port's start-up sequence.
+
+## Run notes
+
+- Builds on one core: PicoDrive 39 s, Genesis Plus GX 33 s, all RV32 objects 30 s.
+- Project MD pad script (frame:mask:length, libretro pad bits): Start at 0, 150, 300, 450; Right held from
+  520; B at 700, 900, 1100, 1400, 1800, 2400, 3000:
+  `-p 0:8:4 -p 150:8:4 -p 300:8:4 -p 450:8:4 -p 520:80:9000 -p 700:1:20 -p 900:1:20 -p 1100:1:20 -p 1400:1:20 -p 1800:1:30 -p 2400:1:30 -p 3000:1:30`.
+  The measured window is frames 3000 to 3300, from a save state written before frame 2950.
+- Save states load to the same picture: frame 13700 of Overdrive 2 is byte for byte the same from frame 0
+  and from the state of frame 13600.
+- A screenshot is written inside the measured frame, so a run with `-s` shows one frame of 14 to 20 million
+  instructions in its maximum. Runs for numbers take no screenshots.
+- The options `fmchip` and `audio_filter` gave the same count to the last digit as the default: the harness
+  probably does not reach them. Not followed up; no number in SCOUT.md depends on them.
+- The 32X interpreter costs 16 M a frame in the build without the recompiler and 20 M in the build with it
+  when the recompiler is switched off by the option. SCOUT.md uses the first.
+- Not done: no 68000 run with idle detection off (`POPT_DIS_IDLE_DET`); no Sega CD game; no Game Gear ROM;
+  the Master System FM unit (YM2413) was not measured; no 32X scene with busy SH2s.
+
+## Open questions for the human
+
+1. **Play it: done for the main things** ("Badge runs", "The owner's play test by hand"): keyboard, USB
+   controller, state save and load, picture size. The list below is what a person can check; what the
+   owner's words do not cover is still open there, and none of it holds up the release:
+   - every key does what the README says, also three at once, and nothing sticks;
+   - a USB pad: the buttons by their place, Mode held and then Start for the menu, and that Start alone
+     does not open it;
+   - two players with pad and keys;
+   - the list with many ROMs: order, paging, a held arrow, long names, a `.zip`;
+   - the sound: right pitch and speed, no crackle in play, no click when the menu opens and closes or a
+     game loads, the volume keys;
+   - the picture in the three sizes, and whether the television shape looks right;
+   - a game with a battery save: save in the game, stop, start, continue; a state with F2 and F3 and from
+     the menu, with the game going on while it is written;
+   - a 50 Hz game, and "Machine" in the menu;
+   - a long session (heat, memory), a large game, a six-button game, a game that needs three buttons;
+   - the Master System FM sound (a Japanese game), Pause on Enter.
+2. **The licence: answered.** The owner, through the coordinator, 2026-12-26 about 15:30: PicoDrive may be
+   published the way the SNES emulator was, free of charge and with the source beside the binary, after
+   their test play. Prepared so: `LICENSE` (our words and PicoDrive's `COPYING`), the same file as
+   `metadata/LICENSE`, `license_type` naming `LicenseRef-PicoDrive`, the README's "Licence: free, not for
+   sale".
+3. **A repository**: the metadata names `https://github.com/annejan/tanmatsu-picodrive`, which does not
+   exist yet. The CI file has never run. "The release, prepared" has the commands.
+4. ROM folders: `/sd/roms/<system>` as ordered, where your other emulators have a folder each. Keep?
+5. Sega CD: see the look in "Towards a release". Wanted as a next project? 32X stays out.
+
+What blocks publishing: nothing on this side. The owner types the two commands of "The release,
+prepared"; a worker's attempt to make a public repository is refused by the permission check.
+
+## Lessons for the skill
+
+- PicoDrive (irixxxx fork, `ea492ccd`) with its plain C cores is a go for the Mega Drive and the Master
+  System, a go with cuts for the Sega CD and a no-go for the 32X. Measured on the PC: a game frame 3.3 M
+  host instructions (video 1.26, YM2612 0.84 at 44100 Hz, 68000 0.46, Z80 0.21), a frame that is not drawn
+  2.0 M, Master System 1.0 M, Sega CD BIOS logo 5.5 M, 32X menu 16 M with the SH2 interpreters; 906 KB of
+  RV32 code for all four systems, 1.25 MB static. Source: SCOUT.md, "Instructions per frame" and "Code
+  size". Badge: no. Belongs: choosing.md, "An emulator instead of a PC game", as a scouted candidate, and
+  other-ports.md if a port follows.
+- The skill has no measured rate from host instructions to P4 time for an emulator core, and its sources
+  disagree by a factor of 3.6: 360 M/s (ceiling), 200 to 360 M/s (the Descent 3 and Dungeon Keeper II
+  scouts, from the JIT spike), about 180 M/s (esp32ami: 2.21 to 2.97 M a frame on the PC, 25 to 83% of a
+  core at 50 Hz), 100 M/s (the Amiga session's line for uae4all). A scout's verdict moves with that choice.
+  One calibration pair would settle it: the SNES core of tanmatsu-snes costs 1.81 M instructions a frame
+  drawn and 0.22 M not drawn on the 240p Test Suite for the SNES (free ROM, PC); run the same ROM in the
+  SNES app and read its milliseconds. Source: SCOUT.md, "From host instructions to the P4";
+  `scout/snes-calib/harness_snes.c`. Badge: no. Belongs: choosing.md, "An emulator instead of a PC game"
+  ("Measure the core on the badge first"), and a table of measured rates next to "A JIT on the P4".
+- Count host instructions per frame inside the harness with `perf_event_open`
+  (`PERF_COUNT_HW_INSTRUCTIONS`, `exclude_kernel`), not with callgrind: it needs no `perf` tool, works at
+  `perf_event_paranoid` 2, agrees with callgrind to three digits, and runs at full speed, so a whole
+  30,000-frame demo gives its per-frame series in seconds. Pick the light and heavy windows from that series,
+  then use callgrind only on those windows. Source: `scout/harness.c`, `perf_open()`; `scout/windows.py`.
+  Badge: no. Belongs: choosing.md, the scout steps ("instructions a frame").
+- For an emulator with a libretro build, scout through libretro with a frontend of 250 lines: `retro_run`
+  per frame, core options through `GET_VARIABLE`, frame skip through the audio buffer status callback, and
+  `retro_serialize` to write a save state before the heavy window, so callgrind starts there with no
+  warm-up (2 s for a window of 250 frames). The same frontend ran Genesis Plus GX unchanged for the
+  comparison. Source: `scout/harness.c` (`-D`, `-L`, `-k`); `scout/cg.sh`. Badge: no. Belongs: choosing.md,
+  "An emulator instead of a PC game".
+- Split a callgrind profile by the source file of each function's exclusive cost
+  (`callgrind_annotate --threshold=100 --auto=no`, then a table of path patterns): the inclusive cost of
+  the CPU core contains the video and sound work that its memory handlers start, so it overstates the CPU.
+  It works on an `-O3` LTO build with `-g`; an inlined function counts for its caller's file. Source:
+  `scout/cgsplit.py`. Badge: no. Belongs: choosing.md, the scout steps, or diagnostics.md.
+- Before sound is moved to core 1 in an emulator, look in its tree for an old handheld with two CPUs.
+  PicoDrive still has the GP2X hooks that ran the YM2612 on that machine's second CPU: `POPT_EXT_FM`,
+  `YM2612Write_940(a, d, scanline)` behind `#ifdef __GP2X__` in `pico/memory.c:1493-1575`, with the timers
+  kept on the CPU side so that status reads do not wait. Source: `pico/memory.c`, `platform/gp2x/940ctl.c`
+  (`ea492ccd`); read, not run. Badge: no. Belongs: audio.md, or choosing.md next to "A coprocessor can go
+  to the second core unchanged".
+- A recompiler that lists RISC-V may mean RV64 only. PicoDrive's README says "RISC-V (RV64IM)" for the SH2
+  recompiler; `cpu/drc/emit_riscv.c` has `__riscv_xlen` switches and compiles for RV32 with the badge's
+  compiler (69 KB), but that says nothing about whether its code runs. On the PC the recompiler takes a
+  32X menu from 16 M to 2.8 M instructions a frame, so the interpreter alone is a no-go. Source: SCOUT.md,
+  "The C cores it falls back to" and "The other systems". Badge: no. Belongs: choosing.md, row "A JIT or a
+  dynamic recompiler".
+- The code-size scout needs no hand-made file list when the host build prints its compile lines: run each
+  `cc -c -o obj src flags` line of the log again with `riscv32-esp-elf-gcc`, without `-fPIC`, `-flto` and
+  `-g`, into another folder. For C the toolchain's own newlib headers are enough; the one missing header
+  (`sys/mman.h`) was a ten-line stand-in. 122 of 123 files in 30 s on one core. Source:
+  `scout/rv32-objects.sh`. Badge: no. Belongs: choosing.md, "Build natively first", the code-size
+  paragraph (next to tanmatsu-rct's `rv32-objects.sh`).
+- Check `size` of the "more accurate" emulator before it is preferred: Genesis Plus GX's libretro build has
+  36.8 MB of `.bss` and 6.5 MB of `.data` on x86-64, PicoDrive 1.8 MB without its recompiler cache. It also
+  needs half as many instructions again in a game (4.9 M against 3.3 M). Source: SCOUT.md, "Against Genesis
+  Plus GX". Badge: no. Belongs: choosing.md, "Pick a core for the P4".
+- Free test data for a console emulator scout, all fetched with curl: the 240p Test Suite (Mega Drive,
+  Sega CD disc image, SNES and more) from the author's itch.io page (POST `/download_url`, read the upload
+  ids from the page it names, POST `/file/<id>?source=game_download` with the page's `csrf_token`); demos
+  from scene.org by way of `api.pouet.net/v1/prod/?id=`; homebrew ROMs that authors keep in their own
+  repositories. Test suites are still screens: take a scene demo for the heavy case and say that no
+  commercial game was measured. Source: SCOUT.md, "How it was measured". Badge: no. Belongs: choosing.md,
+  the game data notes.
+- Pass extra compiler flags to an upstream Makefile in the environment (`CFLAGS=-g make ...`), not on the
+  make command line: `make CFLAGS=-g` replaced every `CFLAGS +=` of the Makefile, and the build failed on
+  the first include path. Source: this scout, first build. Badge: no. Belongs: choosing.md, "Build
+  natively first".
+- A sound chip that is one global, which the emulator's own core reads between the chip's calls (latch,
+  timers, status), goes to the other core without a change to upstream: compile the chip's file once more
+  under other names (`#define ym2612 fm1_ym2612`, the same for its exported functions, then `#include` the
+  `.c`), catch the calls with the linker's `--wrap`, write the register writes and render lengths of a frame
+  on a list, and let a worker play the list on the second chip one frame later. Give the worker the
+  engine's own mixer (held back on the emulator's task with `--wrap` too): PicoDrive's mixer filters and
+  limits, and a plain add of the FM differed in 89 % of the samples. With the mixer on the worker the sound
+  is the same sample for sample as without the worker, also through a save state, and the state files are
+  the same. Before a save, copy the worker's chip into the emulator's own; after a load, the other way.
+  Source: `components/picodrive/port/pd_fm.c`, `pd_fm1.c`, `pd_core.c`; host check `PD_FM1=1 PD_SND=b.raw
+  build/host/pd_host ...` against the same without `PD_FM1` (2400 frames of three ROMs, 0 samples differ).
+  Badge: see "Badge runs". Belongs: performance.md, "Use core 1", and choosing.md, "An emulator instead of
+  a PC game".
+- The parts of an emulated frame can be timed from outside the engine: `-Wl,--wrap=` on each part's entry
+  function (the CPU cores' run functions, the line renderer, the sound chips), one macro that subtracts the
+  time of wrapped calls made inside a wrapped call, and the cycle counter (`esp_cpu_get_cycle_count()`) as
+  the clock: `esp_timer_get_time()` twice per call would cost more than some of the parts. `--wrap` only
+  catches calls between object files: a call inside the file that defines the function stays direct.
+  Source: `components/picodrive/port/pd_core.c` (`TIMED`), `wraps.txt`. Badge: see "Badge runs". Belongs:
+  performance.md, "Measure before you change".
+- A whole multiple of the picture with the port kit as it is: offer the panel the picture with black lines
+  around it, as many as make 480 a whole multiple (240 lines twice, 160 lines three times). The kit then
+  finds the factor 2.0 or 3.0 itself. A pointer into the middle of a picture is fine for the PPA when the
+  lines are 320 RGB565 pixels: 640 bytes a line is ten cache lines, so every line start is 64-aligned; the
+  busy check must be asked with that same pointer. Source: `main/main.c`, `show_game_pic()`. Badge: see
+  "Badge runs". Belongs: display.md, "Scaling".
+- An upstream switch that the main build does not use can be broken: PicoDrive's `NO_32X` no longer
+  compiles (`pico/state.c`, `draw.c`, `memory.c`, `pico.c`, `carthw.c` use 32X names outside the guard).
+  The scout's code-size estimate "without the 32X" assumed it worked. Try the switch in the scout's trial
+  build. Source: the first host build of `tools/host/build.sh`. Badge: no. Belongs: choosing.md, the scout
+  steps.
+- A host build can pass on a header the badge build does not have: PicoDrive's `unzip.c` includes
+  `<zlib.h>`, which the PC found in `/usr/include` and the badge build did not (the core carries its own in
+  `zlib/`). The host test and the component should take their include paths from one place. Source: the
+  first ESP-IDF build; `tools/host/build.sh`, `components/picodrive/CMakeLists.txt`. Badge: no. Belongs:
+  scaffold.md, "Test on the host first".
+- Render the text screens on the PC before the first badge slot: the list's footer was 54 characters in a
+  50-column picture, found by compiling `main/menu.c` with ten lines of test code and looking at the PNG.
+  A badge slot is too scarce for that. Source: private history `a845fdb`. Badge: no. Belongs: scaffold.md.
+- When no free homebrew exists for a system (Game Gear), write the test ROM: 150 lines of Python with
+  hand-assembled Z80 give colour bars with a known content and a tone, and the same script makes the
+  Master System one. Its picture can be checked by value (16 colours, the colour at a given tile).
+  Source: `tools/testrom/make_testrom.py`. Badge: see "Badge runs". Belongs: choosing.md, "An emulator
+  instead of a PC game" (test ROMs).
+- Measured rate from host instructions to P4 time for an emulator core in plain C: 4.0 ms a million host
+  (x86-64) instructions. Mega Drive game frame 3.04 M and 12.2 ms on one core (68000 with a 256 KB jump
+  table in PSRAM, line renderer and machine RAM internal); Master System menu 1.04 M and 4.0 ms. That is
+  250 M host instructions a second, between the skill's sources (100 to 360). The scout's central guess
+  of 5.6 ms was 40 % too slow, its pessimistic 10 ms a factor 2.5. Source: SCOUT.md, "Instructions per
+  frame"; `docs/badge-runs/`. Badge: yes. Belongs: choosing.md, "An emulator instead of a PC game", as
+  the first row of a table of measured rates.
+- Check the app's size in AppFS pages against the free pages before the badge slot, not in it: the first
+  slot was lost to "19 pages needed, 14 free". A release build is 160 KB smaller than a debug build
+  here, and a test that writes its numbers to a record on the card (`tpk_heartbeat_record`,
+  `tpk_heartbeat_note`) needs no log, so the release build is the one to test with when room is short.
+  A build with a part left out (`make MD=0`, a stub of seven functions in place of the 68000 core) gave
+  the first measurements while the room question was open. Source: NOTES.md, "Badge runs"; `port/
+  pd_no68k.c`. Badge: yes. Belongs: SKILL.md, the badge-sharing rules, and scaffold.md.
+- Several test jobs in one trigger file (ROM, seconds, options, pad script; one dump and one record line
+  each) made a 6-minute slot yield five measurements: with and without the part timers, the sound chip
+  on either core, both renderers, a state save and load. Source: `main/main.c`, `read_autorun()`;
+  `docs/badge-runs/`. Badge: yes. Belongs: diagnostics.md, the trigger-file section.
+- The sound ring runs dry while a ROM loads and during a state save (380 ms on the emulator's task):
+  45 to 120 underruns a load, 23 a save, none in play. Silence should be written to the ring during a
+  load, and a state should be saved by a task of its own from a copy. Not done here. Source: the
+  underrun counts in `docs/badge-runs/2026-12-26-megadrive-record.txt`. Badge: yes. Belongs: audio.md.
+- A test job that writes its record to the SD card must not write while the thing it measures is on the
+  card: the write waits for the card's lock, and the game with it. Measured: a state save handed to another
+  task (500 ms on the card) cost the game 0.5 s and 31 underruns only because the job noted "started" in
+  the record in the same frame. Note it when the other task is done. Source: NOTES.md, "Badge runs",
+  12:38; `main/main.c`, the job's state step. Badge: yes. Belongs: port-game, diagnostics.md (test record,
+  `tpk_heartbeat_note`), and the kit's README beside `tpk_heartbeat_note`.
+- `tpk_heartbeat_note` cuts a line at about 256 characters: the end of a long result line (the underruns,
+  the dump's name) was lost in the record. Keep a note short, or write two. Source: the 12:38 records in
+  `docs/badge-runs/`. Badge: yes. Belongs: the kit's `tpk_heartbeat.h` (say the limit) and
+  diagnostics.md.
+- Save files by the ROM's name need the system in the path when one app runs several systems: two test
+  ROMs with the same name on two systems shared one battery file, and a test showed it only because each
+  ROM counts its starts in a different byte. Source: NOTES.md, "Badge runs", 12:38; `main/main.c`,
+  `run_game()`. Badge: yes. Belongs: port-game, the emulator section of choosing.md or scaffold.md (saves).
+- A file written as "name.tmp, remove the old, rename" is not safe at the first save: without an old file
+  a write that loses power leaves a part of a `.tmp`, and a reader that takes a `.tmp` when the file is
+  missing loads it. Write `name.new`, rename it to `.tmp` when it is closed, then to the name: a `.tmp` is
+  then always complete. A reviewer found it, a host test now covers it. Source: `main/safefile.c`,
+  `tools/host/test_input.c`. Badge: no. Belongs: tanmatsu skill, the SD card (FAT does not rename over a
+  file), and scaffold.md (saves).
+- Input as a file with no hardware in it, fed with the BSP's own `bsp_input_event_t` and the kit's
+  `gamepad_report_t`, compiles on the PC with three small stand-in headers (`esp_err.h`,
+  `freertos/FreeRTOS.h`, `freertos/queue.h`) and the real `bsp/input.h` and `badge_hid_drivers.h` from
+  `managed_components`: keys, pad, chords and key repeat are then tested before anyone presses a key.
+  Source: `main/input.c`, `tools/host/test_input.sh`, `tools/host/stubs/`. Badge: no. Belongs: port-game,
+  scaffold.md (input) and diagnostics.md (host tests).
+- A save state through memory keeps the card out of the frame: PicoDrive's state code takes read, write,
+  seek and end-of-file functions, so the state is copied to PSRAM in the game's frame (31 ms for 141 KB,
+  measured) and another task writes the file (500 ms). The memory file must allow a seek past the end, as
+  `fseek` does. Source: `components/picodrive/port/pd_core.c`, `pd_core_state_to_memory()`; NOTES.md,
+  "Badge runs". Badge: yes. Belongs: other-ports.md (PicoDrive) and the emulator section of choosing.md.
+- The kit's HID host keeps one gamepad's state: two USB pads through a hub cannot be two players. Two
+  players here are the pad and the keys. Source: `port-kit/components/tpk_badge_hid/include/
+  badge_hid_host.h` (`badge_hid_state_t`). Badge: no. Belongs: the kit's README (`tpk_badge_hid`) and the
+  tanmatsu skill, USB.
+- `tpk_display_set_pixel_aspect()` is read at each `tpk_display_present_async_sized()`, so a port can set
+  it for every picture (1.0 for its menu, 7/8 for a 256 pixel console picture). Read in the kit's source,
+  `fit()`; the result on the panel was not seen. Source: `port-kit/components/tpk_display/src/
+  tpk_display.c`; `main/main.c`, `show_game_pic()`. Badge: no. Belongs: the kit's `tpk_display.h` (it says
+  "takes effect at the next tpk_display_init() or tpk_display_set_picture_size()").
+- reuse ignores files named `LICENSE`, so a licence that only `LICENSE` and `metadata/LICENSE` carry must
+  not also be a file in `LICENSES/`: the lint fails on "unused licenses". Keep such a text (a core's own
+  licence, which no file of the repository outside the submodule is under) in `LICENSE` alone, as
+  tanmatsu-snes does with the Snes9x licence. Source: `REUSE.toml`; `reuse lint`; the private history. Badge: no. Belongs: tanmatsu skill, releasing (metadata and REUSE).
+- Ten commercial Mega Drive games (the owner's own) on PicoDrive's C cores, release build, YM2612 on
+  core 1, 32 kHz: all at full speed with every frame drawn, 8.1 to 12.7 ms a drawn frame against 16.6;
+  the heaviest, Vectorman in play, 14.5 ms. The free test ROMs (9.0 to 10.8 ms) were a fair forecast, a
+  little low. Source: NOTES.md, "Badge runs", 14:45; `docs/badge-runs/2026-12-26-games-run*-record.txt`.
+  Badge: yes. Belongs: other-ports.md (PicoDrive's line) and choosing.md, "An emulator instead of a PC
+  game".
+- `badge_status` can call another worker's claim "(yours)" when several workers are agents of one
+  session; `~/.local/state/tanmatsu-badge/claim.json` names the holder. Source: the coordinator's order
+  of 14:40 and three `badge_status` answers of this session. Badge: yes. Belongs: port-game, the shared
+  badge (protocol for sub-agents).
+- A scripted run with the sound on at a set volume lets the owner judge picture and sound in passing,
+  without playing: two messages from the owner during a two-minute run settled what the microphone and a
+  black camera picture could not. Source: NOTES.md, "A person's check". Badge: yes. Belongs: port-game,
+  playtest (what a scripted run can and cannot prove).

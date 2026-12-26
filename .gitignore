@@ -1,0 +1,12 @@
+upstream/
+build/
+roms/
+bios/
+*.o
+callgrind.out*
+managed_components/
+sdkconfig_*
+.IDF_PATH
+.IDF_TOOLS_PATH
+badgelink/
+__pycache__/

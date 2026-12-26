@@ -1,0 +1,23 @@
+version = 1
+
+[[annotations]]
+path = [
+    "sdkconfigs/**", "partition_tables/**", "dependencies.lock", "esp_idf_project_configuration.json",
+    ".gitignore", ".gitmodules",
+]
+SPDX-FileCopyrightText = ["2024 Nicolai Electronics", "2026 Anne Jan Brouwer"]
+SPDX-License-Identifier = "CC0-1.0"
+
+[[annotations]]
+path = [
+    "README.md", "NOTES.md", "SCOUT.md", "CHANGELOG.md", "REUSE.toml", "scout/**", "docs/**", "metadata/metadata.json",
+    "components/picodrive/sources.txt", "components/picodrive/defines.txt", "components/picodrive/wraps.txt",
+]
+SPDX-FileCopyrightText = "2026 Anne Jan Brouwer"
+SPDX-License-Identifier = "MIT"
+
+# The icons are original art, drawn by tools/mkicon.py.
+[[annotations]]
+path = "metadata/icon*.png"
+SPDX-FileCopyrightText = "2026 Anne Jan Brouwer"
+SPDX-License-Identifier = "MIT"

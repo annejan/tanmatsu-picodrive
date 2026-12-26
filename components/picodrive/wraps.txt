@@ -1,0 +1,11 @@
+YM2612UpdateOne_
+SN76496Update
+PicoDrawSync
+PicoLineSMS
+fm68k_emulate
+Cz80_Exec
+YM2612Write_
+YM2612Init_
+YM2612ResetChip_
+mix_32_to_16_stereo
+PicoFrameFull

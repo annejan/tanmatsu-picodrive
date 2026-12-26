@@ -1,0 +1,6 @@
+[submodule "port-kit"]
+	path = port-kit
+	url = https://github.com/annejan/tanmatsu-port-kit
+[submodule "components/picodrive/picodrive"]
+	path = components/picodrive/picodrive
+	url = https://github.com/irixxxx/picodrive
