@@ -362,7 +362,7 @@ After the slot: the release build `ca0a4f880` stays installed (17 pages; 42 free
 the card, `settings.txt` is back to the defaults (whole pixels, volume 60), the badge is in BadgeLink mode
 in the launcher. The saves folder holds the test's state files of Vectorman and Comix Zone.
 
-## The release, prepared (2026-12-26, nothing published)
+## The release, prepared (2026-12-26; published later that day, see "Released")
 
 The owner's word, through the coordinator, about 15:30: publish as the SNES emulator was, free of charge
 and with the source beside the binary, after their test play. Until the owner has played and says so:
@@ -453,6 +453,22 @@ gh pr create -R Nicolai-Electronics/app-repository --head annejan:add-picodrive-
 The pull request's body: the title line at the top of `pull-request.md` is for `--title`; take it out of
 the body. Check the app repository's default branch name before step 5.
 
+## Released: 0.1.0 (2026-12-26)
+
+The owner typed the commands; the coordinator reported it. Read back with `gh`, not from memory:
+
+- Repository `https://github.com/annejan/tanmatsu-picodrive`, public; `main` is the one root commit
+  `cbaf8ba`; the tag `v0.1.0` points at it. `private/history` was not pushed.
+- Release `v0.1.0`, published 2026-12-26 14:49 UTC, with CI's `picodrive.bin`: 1,093,936 bytes (the size
+  of the local builds), sha256 `98e069ee0ef66e4b4c78ac40242cf3c202205783f390bb29dff442e3187f5da6`. So the
+  CI file's first run passed. Not compared byte for byte with the local build here.
+- The owner played CI's binary on the badge with a USB controller: "played a bit of altered beast with
+  controller . . was great (not a good game . . but it runs graat) so yes !" (through the coordinator).
+- Pull request 372 in `Nicolai-Electronics/app-repository`, "Add PicoDrive 0.1.0", opened 14:53 UTC, open
+  at the time of writing.
+
+From here on `main` gets ordinary commits on top of `cbaf8ba`; they are pushed only on the owner's word.
+
 ## What is in this folder
 
 - `SCOUT.md`: the verdict, the numbers, the risks, the first week.
@@ -504,13 +520,11 @@ the body. Check the app repository's default branch name before step 5.
    their test play. Prepared so: `LICENSE` (our words and PicoDrive's `COPYING`), the same file as
    `metadata/LICENSE`, `license_type` naming `LicenseRef-PicoDrive`, the README's "Licence: free, not for
    sale".
-3. **A repository**: the metadata names `https://github.com/annejan/tanmatsu-picodrive`, which does not
-   exist yet. The CI file has never run. "The release, prepared" has the commands.
+3. **A repository: done.** See "Released".
 4. ROM folders: `/sd/roms/<system>` as ordered, where your other emulators have a folder each. Keep?
 5. Sega CD: see the look in "Towards a release". Wanted as a next project? 32X stays out.
 
-What blocks publishing: nothing on this side. The owner types the two commands of "The release,
-prepared"; a worker's attempt to make a public repository is refused by the permission check.
+Published; see "Released".
 
 ## Lessons for the skill
 
