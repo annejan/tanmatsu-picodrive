@@ -67,7 +67,7 @@ Esc in a game. The game and its sound stand still.
   and one on the keys. The badge reads one USB pad.
 - **Machine**: America (60 Hz), Europe (50 Hz), Japan, or as the game asks.
   With "as the game asks", a file with "(PAL)", "[PAL]", "(Europe)", "(E)" or
-  "50Hz" in its name runs at 50 Hz (after 0.1.0): Master System, Game Gear and
+  "50Hz" in its name runs at 50 Hz (from 0.1.1): Master System, Game Gear and
   SG-1000 ROMs do not say it themselves.
   It changes when a game is started.
 - **Drawing**: *fast* draws a Mega Drive frame in one pass. It saves about

@@ -464,8 +464,8 @@ The owner typed the commands; the coordinator reported it. Read back with `gh`, 
   CI file's first run passed. Not compared byte for byte with the local build here.
 - The owner played CI's binary on the badge with a USB controller: "played a bit of altered beast with
   controller . . was great (not a good game . . but it runs graat) so yes !" (through the coordinator).
-- Pull request 372 in `Nicolai-Electronics/app-repository`, "Add PicoDrive 0.1.0", opened 14:53 UTC, open
-  at the time of writing.
+- Pull request 372 in `Nicolai-Electronics/app-repository`, "Add PicoDrive 0.1.0", opened 14:53 UTC and
+  merged (the coordinator: 15:56).
 
 From here on `main` gets ordinary commits on top of `cbaf8ba`; they are pushed only on the owner's word.
 
@@ -491,10 +491,14 @@ core, `libretro/blastem` `efdf9c9`, built in `build/blastem`, 3 minutes on one c
 the Kessler demo name. `scout/harness.c` now also takes a core that draws 32-bit pixels and full option
 names (`-o genesis_plus_gx_region_detect=pal`).
 
-Estimate for the badge: 4.1 ms a million main-thread instructions. Calibrated again on Overdrive: 2.65 M
-mean and 4.13 M in its heaviest 300 frames here, 10.8 ms and 17.2 ms measured on the badge (05:45 run).
-A frame has 16.7 ms at 60 Hz and 20 ms at 50 Hz. Past that the app skips pictures (at most three in a
-row) and the sound goes on.
+Estimate for the badge, first form: 4.1 ms a million main-thread instructions, from Overdrive (2.65 M
+mean and 4.13 M in its heaviest 300 frames here, 10.8 ms and 17.2 ms measured on the badge in the 05:45
+run). **Corrected after Overdrive 2 ran on the badge** ("Overdrive 2 on the badge" below): a line through
+the origin is too steep for heavy frames. The fit over 215 two-second windows is **ms = 2.75 + 3.30 x M**
+(correlation 0.98). At 3 M both forms give 12.6 ms; at 6.3 M the old one says 26 ms and the badge needed
+22 to 24. The "Badge, estimate" column below still has the first form: read it as 1 ms too high at 4 M
+and 2 to 3 ms too high at 6 M. A frame has 16.7 ms at 60 Hz and 20 ms at 50 Hz. Past that the app skips
+pictures (at most three in a row) and the sound goes on.
 
 | Mega Drive | Hz | Ends | Heaviest 300 frames, M | Badge, estimate | Picture against BlastEm |
 |---|---|---|---|---|---|
@@ -558,8 +562,37 @@ Not covered, and not judged:
 - Two years in the manifest are from memory and marked so.
 
 Overdrive 2 and memory: the app loads a ROM whole. The file is 8,386,056 bytes, 8 MB in RAM; the badge
-had 29.6 MB of PSRAM free with a small ROM loaded, so all of it fits and nothing is cut. Not run on the
-badge yet. At the 3.9 MB of Overdrive the load took 1.8 s, so about 4 s is to be expected.
+had 29.6 MB of PSRAM free with a small ROM loaded, so all of it fits and nothing is cut. It ran on the badge the same
+afternoon (below): loaded in 3.8 s, least PSRAM free 20.5 MB.
+
+### Overdrive 2 on the badge (2026-12-26, 16:15 to 16:26, the coordinator's run)
+
+The released CI build 0.1.0 (ELF `37d65ce07`), by `autorun.txt`, 600 s, `region=2`; the record is
+`docs/badge-runs/2026-12-26-overdrive2.txt`. Loaded in 3753 ms (estimated: about 4 s). 29943 frames in
+600.1 s: 49.9 frames/s, 49.4 drawn; 13.4 ms a drawn frame, 7.1 ms one not drawn; FM on core 1 4.0 ms;
+the longest drawn frame 54.3 ms; 2425 of 29633 drawn frames over 20 ms (8.2%); no underrun in play; least
+PSRAM free 20.5 MB. The owner watched and listened to the end, saw the credits and the Titan logo: "yes
+very smooth", "looks and sounds really great".
+
+My PC estimate said 17% of frames over 20 ms; measured 8.2% of 600 s, of which the last 130 s are the
+quiet end screen: about 10% of the demo itself. Stretch by stretch, the PC's heavy stretches against the
+badge's two-second lines in the same frames:
+
+| Frames | PC, M a frame | Badge, ms a drawn frame | ms a million | Pictures not drawn a second |
+|---|---|---|---|---|
+| 6532 to 7066 | 4.95 | 18.5 | 3.73 | 0 |
+| 9189 to 9738 | 5.16 | 20.5 | 3.98 | 2.8 |
+| 10156 to 11077 | 5.16 | 19.1 | 3.70 | 0 |
+| 13217 to 14305 | 6.31 | 21.9 | 3.47 | 6.9 |
+| 14562 to 14823 | 6.32 | 23.8 | 3.77 | 13.0 |
+| 16160 to 16921 | 5.48 | 20.2 | 3.69 | 2.5 |
+| 19368 to 19901 | 5.70 | 20.6 | 3.62 | 3.3 |
+
+The speed stayed at 49.9 frames a second in six of the seven (49.5 in the fifth); about 300 pictures were
+left out in all. Two of my seven stretches stay under 20 ms on the badge: that is the 17% against 8%.
+Why the line does not go through the origin: a frame has a fixed part (the wait for the sound ring, the
+copy to the panel's buffer) that the host count does not have, and the heavy frames are heavy in the
+68000 and in video loops that the P4 runs at a better rate than its average.
 
 ## What is in this folder
 
@@ -641,10 +674,12 @@ Published; see "Released".
   `api.pouet.net/v1/prod/?id=` give the demos and the makers' links. Read each page: some entries are a
   demo of a game that is sold. Source: NOTES.md, "Demos and homebrew". Badge: no. Belongs: choosing.md,
   the game data notes.
-- The host-to-badge ratio held on a second kind of load: 4.1 ms a million main-thread host instructions
-  for Overdrive's mean and for its heaviest five seconds (4.0 from Project MD before). Count the main
-  thread only when a second core does the FM chip. Source: NOTES.md, "Demos and homebrew". Badge: yes
-  (the 05:45 run). Belongs: choosing.md, the scout steps.
+- Host instructions to badge time is a line with an offset, not a ratio: ms = 2.75 + 3.30 x M (million
+  main-thread host instructions a frame) over 215 two-second windows of Overdrive 2, correlation 0.98. One
+  ratio from a 3 M frame (4.1 ms a million) put a 6.3 M stretch at 26 ms where the badge needed 22 to 24,
+  and doubled the share of late frames (17% said, 8% measured). Calibrate on a light and a heavy scene.
+  Count the main thread only when a second core does the FM chip. Source: NOTES.md, "Overdrive 2 on the badge". Badge: yes.
+  Belongs: choosing.md, the scout steps.
 - PicoDrive (irixxxx fork, `ea492ccd`) with its plain C cores is a go for the Mega Drive and the Master
   System, a go with cuts for the Sega CD and a no-go for the 32X. Measured on the PC: a game frame 3.3 M
   host instructions (video 1.26, YM2612 0.84 at 44100 Hz, 68000 0.46, Z80 0.21), a frame that is not drawn

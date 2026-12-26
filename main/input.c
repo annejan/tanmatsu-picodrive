@@ -203,3 +203,8 @@ bool input_f1_down(void) {
 bool input_pad_connected(void) {
     return usb_in;
 }
+
+bool input_pad_present(bool any_device_connected, bool gamepad_seen) {
+    (void)any_device_connected;
+    return gamepad_seen;
+}

@@ -247,6 +247,12 @@ static void test_files(const char* dir) {
     snprintf(path, sizeof(path), "%s/settings.txt", dir);
     remove(path);
     settings_t s, t;
+    // A mouse and a pad are in and the mouse is unplugged: the kit then says
+    // "no device", and the pad must go on
+    CHECK(input_pad_present(false, true));
+    CHECK(input_pad_present(true, true));
+    CHECK(!input_pad_present(true, false));
+    CHECK(!input_pad_present(false, false));
     CHECK(settings_region_for_file(REGION_AUTO, "Lambo (PAL).sms") == REGION_EU);
     CHECK(settings_region_for_file(REGION_AUTO, "demo [pal].sms") == REGION_EU);
     CHECK(settings_region_for_file(REGION_AUTO, "Game (Europe).gg") == REGION_EU);

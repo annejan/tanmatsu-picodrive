@@ -1,7 +1,9 @@
 # Changes
 
-## Unreleased
+## 0.1.1 (not released yet)
 
+- USB gamepad: with a second USB device beside the pad, such as a mouse,
+  unplugging that device made the pad stop. Fixed.
 - A game whose file name says "(PAL)", "[PAL]", "(Europe)", "(E)" or "50Hz"
   runs at 50 Hz when Machine is "as the game asks". Master System, Game
   Gear and SG-1000 ROMs do not say it themselves, and demos made for 50 Hz

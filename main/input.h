@@ -60,3 +60,9 @@ uint32_t input_pad(int player);
 
 bool input_f1_down(void);
 bool input_pad_connected(void);
+
+// Is a pad plugged in? The kit's "a device is connected" goes away when ANY
+// USB device is unplugged, also a mouse beside a pad that stays; "a gamepad
+// was seen" goes away only when the pad itself is unplugged. So only that one
+// counts.
+bool input_pad_present(bool any_device_connected, bool gamepad_seen);

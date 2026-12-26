@@ -186,7 +186,7 @@ static uint32_t pump_input(void) {
     }
     badge_hid_state_t usb;
     badge_hid_take_state(&usb, false, true);
-    const bool connected = usb.device_connected && usb.gamepad_seen;
+    const bool connected = input_pad_present(usb.device_connected, usb.gamepad_seen);
     events |= input_gamepad(connected, connected && usb.gamepad.valid ? &usb.gamepad : NULL);
     events |= input_repeat((uint32_t)(esp_timer_get_time() / 1000));
     if (events & EV_VOL_UP) set_volume(settings.volume + 5);
