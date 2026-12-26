@@ -902,7 +902,8 @@ static int run_game(const char* path, const job_t* job, int job_number) {
         settings.region      = job->region;
     }
     pd_core_fast_renderer(settings.fast);
-    pd_core_region(settings.region);
+    const char* file_name = strrchr(path, '/');
+    pd_core_region(settings_region_for_file(settings.region, file_name ? file_name + 1 : path));
     pd_core_fm_other_core(job == NULL || !job->fm0);
     const int64_t load_start = esp_timer_get_time();
     const char*   error      = pd_core_load(path);

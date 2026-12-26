@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include "safefile.h"
 
@@ -68,6 +69,21 @@ const char* settings_picture_name(int picture) {
         case PICTURE_TV: return "television shape";
         default: return "whole pixels";
     }
+}
+
+static bool has_word(const char* text, const char* word) {
+    const size_t n = strlen(word);
+    for (; *text; text++)
+        if (strncasecmp(text, word, n) == 0) return true;
+    return false;
+}
+
+int settings_region_for_file(int region, const char* file_name) {
+    if (region != REGION_AUTO || file_name == NULL) return region;
+    static const char* const words[] = {"(PAL)", "[PAL]", "(Europe)", "(E)", "50Hz"};
+    for (size_t i = 0; i < sizeof(words) / sizeof(words[0]); i++)
+        if (has_word(file_name, words[i])) return REGION_EU;
+    return region;
 }
 
 const char* settings_region_name(int region) {

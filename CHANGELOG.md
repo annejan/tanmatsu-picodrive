@@ -1,5 +1,12 @@
 # Changes
 
+## Unreleased
+
+- A game whose file name says "(PAL)", "[PAL]", "(Europe)", "(E)" or "50Hz"
+  runs at 50 Hz when Machine is "as the game asks". Master System, Game
+  Gear and SG-1000 ROMs do not say it themselves, and demos made for 50 Hz
+  lose step with their music at 60.
+
 ## 0.1.0 (2026-12-26)
 
 The first release.

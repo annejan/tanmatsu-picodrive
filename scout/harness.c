@@ -53,20 +53,23 @@ static void log_cb(enum retro_log_level level, const char *fmt, ...)
 	va_list ap; va_start(ap, fmt); vfprintf(stderr, fmt, ap); va_end(ap);
 }
 
+static enum retro_pixel_format pixfmt = RETRO_PIXEL_FORMAT_RGB565;
 static bool env_cb(unsigned cmd, void *data)
 {
 	switch (cmd & 0xffff) {
 	case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:
 		((struct retro_log_callback *)data)->log = log_cb; return true;
 	case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
-		return *(enum retro_pixel_format *)data == RETRO_PIXEL_FORMAT_RGB565;
+		// RGB565 is what PicoDrive gives; XRGB8888 for a reference core (BlastEm)
+		pixfmt = *(enum retro_pixel_format *)data;
+		return pixfmt == RETRO_PIXEL_FORMAT_RGB565 || pixfmt == RETRO_PIXEL_FORMAT_XRGB8888;
 	case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
 	case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
 		*(const char **)data = sysdir; return true;
 	case RETRO_ENVIRONMENT_GET_VARIABLE: {
 		struct retro_variable *v = data;
 		for (int i = 0; i < nopts; i++)
-			if (!strcmp(v->key + 10, opts[i].key) && !strncmp(v->key, "picodrive_", 10)) {
+			if (!strcmp(v->key, opts[i].key) || (!strcmp(v->key + 10, opts[i].key) && !strncmp(v->key, "picodrive_", 10))) {
 				v->value = opts[i].val; return true;
 			}
 		v->value = NULL; return false;
@@ -94,6 +97,20 @@ static bool env_cb(unsigned cmd, void *data)
 
 static void write_ppm(const char *file, const uint16_t *p, unsigned w, unsigned h, size_t pitch)
 {
+	if (pixfmt == RETRO_PIXEL_FORMAT_XRGB8888) {
+		FILE *f = fopen(file, "wb");
+		if (!f) return;
+		fprintf(f, "P6\n%u %u\n255\n", w, h);
+		for (unsigned y = 0; y < h; y++) {
+			const uint32_t *l = (const uint32_t *)((const uint8_t *)p + y * pitch);
+			for (unsigned x = 0; x < w; x++) {
+				uint8_t rgb[3] = { l[x] >> 16, l[x] >> 8, l[x] };
+				fwrite(rgb, 1, 3, f);
+			}
+		}
+		fclose(f);
+		return;
+	}
 	FILE *f = fopen(file, "wb");
 	if (!f) return;
 	fprintf(f, "P6\n%u %u\n255\n", w, h);

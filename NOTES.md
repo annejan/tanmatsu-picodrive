@@ -469,6 +469,98 @@ The owner typed the commands; the coordinator reported it. Read back with `gh`, 
 
 From here on `main` gets ordinary commits on top of `cbaf8ba`; they are pushed only on the owner's word.
 
+## Demos and homebrew (2026-12-26, on the PC)
+
+The owner's order after the release: scene demos and free homebrew for every machine the app plays, to
+test the emulator. Nothing here ran on the badge yet. No commercial ROM, nothing from a ROM site; nothing
+is in git. Downloads: `~/Projects/tanmatsu-picodrive-testroms/dl/<name>/` (the archive and its unpacked
+files). The set for the card: `~/scout-data/sdcard/sega-homebrew/{megadrive,sms,gg}` with `MANIFEST.txt`
+(title, maker, year, source, terms, bytes, sha256): 39 files, 33.8 MB (Mega Drive 29.6 MB, Master System
+and SG-1000 3.4 MB, Game Gear 0.8 MB). Overdrive, Overdrive 2 and Project MD are not in it: the
+coordinator copies those.
+
+How it was run: `tools/host/pd_host` (the badge's source list, defines and glue; 32 kHz, the YM2612 on a
+second thread) with two new switches: `PD_CSV` (host instructions of the main thread, frame by frame) and
+`PD_SHOTS` (a picture every n frames). `tools/demos/run.sh`, `ref.sh` and `pair.py` make the sheets: our
+picture beside the reference's at the same frame numbers. No input was given to demos.
+
+The reference. Genesis Plus GX (the scout's build) is right for the Master System demos but wrong for two
+Mega Drive demos where PicoDrive is right: noise in Convolved (the maker's own screenshot looks like ours)
+and in the ribbon part of The Kessler Incident. For the Mega Drive the reference is BlastEm (the libretro
+core, `libretro/blastem` `efdf9c9`, built in `build/blastem`, 3 minutes on one core), which the makers of
+the Kessler demo name. `scout/harness.c` now also takes a core that draws 32-bit pixels and full option
+names (`-o genesis_plus_gx_region_detect=pal`).
+
+Estimate for the badge: 4.1 ms a million main-thread instructions. Calibrated again on Overdrive: 2.65 M
+mean and 4.13 M in its heaviest 300 frames here, 10.8 ms and 17.2 ms measured on the badge (05:45 run).
+A frame has 16.7 ms at 60 Hz and 20 ms at 50 Hz. Past that the app skips pictures (at most three in a
+row) and the sound goes on.
+
+| Mega Drive | Hz | Ends | Heaviest 300 frames, M | Badge, estimate | Picture against BlastEm |
+|---|---|---|---|---|---|
+| Overdrive (Titan, 2013) | 50 | first 4500 frames run | 4.13 | 17 ms (measured 17.2) | same at the 7 frames compared |
+| Overdrive 2 (Titan, 2017), 8 MB, SSF2 mapper | 50 | frame 23569 (7 min 51 s), to its end | 6.37, worst frame 7.03 | 26 ms, worst 29 ms: 4370 of 25000 frames (17%) over 20 ms, in seven stretches between frames 6532 and 19901 | same parts at the same frames, 24 frames compared (every 1000th) and 12 more; where colours are random (frames 19700 to 20000) the shapes agree |
+| The Spiral (Resistance, 2019), 60 Hz file | 60 | 12215 | 3.09 | 12.7 ms | same, against Genesis Plus GX only |
+| The Spiral, 50 Hz file | 50 | 8441 | 3.25 | 13.3 ms | same |
+| Masiaka (Resistance, 2017) | 60 | loops its credits | 3.15 | 12.9 ms | same (Genesis Plus GX) |
+| The Kessler Incident (Resistance, 2023), 6 MB, SSF2 | 60 | 16620 | 3.43 | 14.1 ms | two faults, below |
+| Red Eyes (Remute, 2019) | 50 | loops | 3.48 | 14.3 ms | same (Genesis Plus GX) |
+| Malabars Bumper (Resistance, 2016) | 60 | end text loops | 2.84 | 11.6 ms | same parts; its physics run a few frames apart |
+| Day Trip (Planet Earth, 2013) | 60 | 9746 | 3.16 | 13.0 ms | same |
+| MD-NICCC (Titan, 2019) | 50 | 5317 | 3.19 | 13.1 ms | same |
+| Convolved (Resistance, 2025), 32 KB | 60 | loops | 3.97, worst frame 4.81 | 16.3 ms, worst 19.7: at the limit, some pictures skipped | same |
+| Zsenilia (Resistance, 2015) | 60 | loops | 2.55 | 10.5 ms | same; BlastEm's scroll text is garbled where ours reads as in the maker's screenshot |
+| L'Abbaye des Morts (game) | 60 | title and first rooms | 2.00 | 8.2 ms | not compared |
+
+Every Mega Drive file chose 50 or 60 Hz from its own header, as its maker meant.
+
+What is wrong, and whose it is:
+
+- **The Kessler Incident, the launch film** (frames 12000 to 13900): our film is over at frame 13780 and
+  the screen is black for 1.7 s until the music brings the next part; in BlastEm the film runs until
+  13880. The text of the part before (frame 11400) is also gone a little early. The film is decoded as
+  fast as the 68000 goes, so PicoDrive's 68000 gets about 5% more done there than the real machine.
+  Unmodified PicoDrive (the scout's libretro builds, FAME and Musashi both) does the same: upstream's,
+  not our glue. The demo writes bank 12 of a 12-bank ROM once (frame 13783, "missing bank @ 600000");
+  that is the player stepping past the end, and mapping it elsewhere changes nothing (tried bank 0 and 4
+  in gdb).
+- **SMS VDP Test** (FluBBa): three of sixteen "misc" tests fail (frame interrupt HCount, line interrupt
+  HCount, VINT flag HCount). The core's interrupt position inside a line; upstream's.
+- **Ours, fixed**: a Master System demo made for 50 Hz runs out of step at 60 Hz (Lambo never reaches its
+  end), and such a ROM has no word for 50 Hz in it. `settings_region_for_file()`: with Machine "as the
+  game asks", a file whose name has "(PAL)", "[PAL]", "(Europe)", "(E)" or "50Hz" runs at 50 Hz. Host
+  test in `tools/host/test_input.c`. With 0.1.0 the player sets Machine to "Europe, 50 Hz" by hand.
+- Not a fault: Overdrive 2 and the 50 Hz demos draw 224 lines; BlastEm shows 240 with the borders.
+  PicoDrive does not draw borders, so effects in the border cannot show.
+
+Master System demos at 50 Hz against Genesis Plus GX at 50 Hz: Lambo, Be No Sqr, Chunky Disaster, In
+Black and The Synchrobots give the same pictures; Chunky Disaster and The Synchrobots are identical pixel
+for pixel at every compared frame, In Black at all but two. All end. Heaviest 1.4 to 1.7 M: 6 to 7 ms.
+
+Games and tools, 3600 frames each with a pad script (button 1 and Start now and then, then right and
+fire): all 22 reach play. Master System 0.8 to 1.4 M, Game Gear 0.7 to 1.2 M, SG-1000 1.1 to 1.2 M: 3 to
+6 ms. The YM2413 FM Tool costs 2.9 M (12 ms) and gives sound. The Game Gear Hicolor Demo (palette
+changed every line) shows its pictures.
+
+What the set covers: 50 and 60 Hz on all machines; the Sega mapper up to 512 KB and ROMs without one;
+battery RAM (Flight of Pigarus); the FM unit; two players (KunKun & KokoKun 2, Bara Buru, Super Uwol);
+Game Gear palette and Start; SG-1000 (`.sg` in `/roms/sms`); the Mega Drive's 256 and 320 pixel modes,
+SSF2 mapper at 6 and 8 MB, 224 and 240 lines and the six-button pad through the 240p suite.
+
+Not covered, and not judged:
+
+- **Sound was not compared with a reference**: only that there is sound. FM CSM mode, PCM through the
+  Z80 and the Game Gear's stereo are for a person's ear on the badge.
+- No free ROM was found for the Codemasters or the Korean mapper; Master System 224 and 240 line modes
+  only through the VDP test's screens, not looked at one by one.
+- Demo pictures were compared as small pictures every 600 or 1000 frames, and numerically; a fault that
+  lasts less or is a few pixels wide can have passed.
+- Two years in the manifest are from memory and marked so.
+
+Overdrive 2 and memory: the app loads a ROM whole. The file is 8,386,056 bytes, 8 MB in RAM; the badge
+had 29.6 MB of PSRAM free with a small ROM loaded, so all of it fits and nothing is cut. Not run on the
+badge yet. At the 3.9 MB of Overdrive the load took 1.8 s, so about 4 s is to be expected.
+
 ## What is in this folder
 
 - `SCOUT.md`: the verdict, the numbers, the risks, the first week.
@@ -528,6 +620,31 @@ Published; see "Released".
 
 ## Lessons for the skill
 
+- A demo is a better emulator test than a game, and needs a better reference than a game does: two
+  accurate emulators disagreed, and the maker's own screenshot in the archive settled which was right.
+  For the Mega Drive take BlastEm (it builds as a libretro core in three minutes and runs in a headless
+  libretro frontend); Genesis Plus GX showed noise in two demos that PicoDrive draws right. Compare by
+  frame number: a sheet with our picture beside the reference's every 600 frames finds a part that is
+  black, early or missing in minutes. Source: NOTES.md, "Demos and homebrew". Badge: no. Belongs:
+  choosing.md, emulators (how to check a core).
+- A fault found with a demo is the port's only if the unmodified core does not have it: run the same ROM
+  in the core's own libretro build before reading the glue. Here a film that ends 1.7 s early was
+  upstream's CPU timing in both of its 68000 cores. Source: NOTES.md, "Demos and homebrew". Badge: no.
+  Belongs: SKILL.md, debugging a wrong picture.
+- An 8-bit console ROM does not say 50 or 60 Hz. Demos made for 50 Hz lose step with their music at 60.
+  Read the machine from the file name ("(PAL)", "(Europe)", "50Hz") when the player has not chosen one,
+  and name the staged files so. Source: `main/settings.c`, `settings_region_for_file()`. Badge: not yet.
+  Belongs: tanmatsu skill or port-game, emulator front ends.
+- Free test software for the Sega 8-bit machines: SMS Power!'s homebrew pages
+  (`smspower.org/Homebrew/Index?q=$:Platform=SMS`, `GG`, `SG`) list several hundred programs that their
+  makers upload, with version, date and a direct archive link; pouet's `prodlist.php?platform[]=...` and
+  `api.pouet.net/v1/prod/?id=` give the demos and the makers' links. Read each page: some entries are a
+  demo of a game that is sold. Source: NOTES.md, "Demos and homebrew". Badge: no. Belongs: choosing.md,
+  the game data notes.
+- The host-to-badge ratio held on a second kind of load: 4.1 ms a million main-thread host instructions
+  for Overdrive's mean and for its heaviest five seconds (4.0 from Project MD before). Count the main
+  thread only when a second core does the FM chip. Source: NOTES.md, "Demos and homebrew". Badge: yes
+  (the 05:45 run). Belongs: choosing.md, the scout steps.
 - PicoDrive (irixxxx fork, `ea492ccd`) with its plain C cores is a go for the Mega Drive and the Master
   System, a go with cuts for the Sega CD and a no-go for the 32X. Measured on the PC: a game frame 3.3 M
   host instructions (video 1.26, YM2612 0.84 at 44100 Hz, 68000 0.46, Z80 0.21), a frame that is not drawn

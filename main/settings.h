@@ -24,5 +24,12 @@ void settings_defaults(settings_t* s);
 bool settings_load(settings_t* s, const char* path);
 bool settings_save(const settings_t* s, const char* path);
 
+// The machine for one game: the player's choice, and where that is "as the
+// game asks", Europe (50 Hz) for a file whose name says so: "(PAL)", "[PAL]",
+// "(Europe)", "(E)" or "50Hz", in capitals or not. A Master System, Game Gear
+// or SG-1000 ROM has no word for 50 Hz in it, and a demo made for 50 Hz runs
+// out of step with its music at 60.
+int settings_region_for_file(int region, const char* file_name);
+
 const char* settings_picture_name(int picture);
 const char* settings_region_name(int region);

@@ -13,13 +13,36 @@
 // PD_REGION=n is pd_core_region(n).
 // PD_SRAM=file reads the battery RAM from that file before the first frame and
 // writes it after the last (the badge's safefile.c is not in this build).
+// PD_CSV=file writes a line a frame: frame, host instructions of this thread
+// (perf counter; 0 where the kernel refuses), hash of the picture.
+// PD_SHOTS=prefix:n writes prefix<frame>.ppm every n frames.
 // With a state file: saves a state at the half, runs on, loads it and checks
 // that the same frames give the same picture again.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <stdint.h>
+#include <unistd.h>
+#include <sys/syscall.h>
+#include <linux/perf_event.h>
 #include "pd_core.h"
+
+static int  perf_fd = -1;
+static void perf_open(void) {
+    struct perf_event_attr a = {0};
+    a.type           = PERF_TYPE_HARDWARE;
+    a.size           = sizeof a;
+    a.config         = PERF_COUNT_HW_INSTRUCTIONS;
+    a.exclude_kernel = 1;
+    a.exclude_hv     = 1;
+    perf_fd          = (int)syscall(SYS_perf_event_open, &a, 0, -1, -1, 0);
+}
+static uint64_t perf_read(void) {
+    uint64_t v = 0;
+    if (perf_fd >= 0 && read(perf_fd, &v, sizeof v) != sizeof v) v = 0;
+    return v;
+}
 
 static long  sound_frames;
 static long  sound_energy;
@@ -128,15 +151,36 @@ int main(int argc, char** argv) {
     pd_core_fps(&num, &den);
     uint64_t at_half = 0;
     uint64_t total   = 0;
+    FILE*    csv     = getenv("PD_CSV") ? fopen(getenv("PD_CSV"), "w") : NULL;
+    char     shots[200] = "";
+    int      shot_every = 0;
+    if (getenv("PD_SHOTS") && strrchr(getenv("PD_SHOTS"), ':')) {
+        snprintf(shots, sizeof shots, "%s", getenv("PD_SHOTS"));
+        char* c    = strrchr(shots, ':');
+        shot_every = atoi(c + 1);
+        *c         = 0;
+    }
+    if (csv) perf_open();
     for (int i = 0; i < frames; i++) {
         pd_core_set_pad(0, pad_at(i));
         if (state && i == frames / 2) {
             if (!state_io(state, true)) fprintf(stderr, "state save failed\n");
         }
+        const uint64_t before = csv ? perf_read() : 0;
         pd_core_frame((i % k) == 0 || i == frames - 1 ? pics[i & 1] : NULL);
         total += pd_core_frame_time();
+        if (csv) {
+            const uint64_t n = perf_read() - before;
+            fprintf(csv, "%d,%llu,%016llx\n", i, (unsigned long long)n, (unsigned long long)hash_pic(pics[i & 1]));
+        }
+        if (shot_every > 0 && i > 0 && (i % shot_every) == 0) {
+            char name[260];
+            snprintf(name, sizeof name, "%s%06d.ppm", shots, i);
+            write_ppm(name, pics[i & 1]);
+        }
         if (state && i == frames / 2 + 60) at_half = hash_pic(pics[i & 1]);
     }
+    if (csv) fclose(csv);
     const uint16_t* last = pics[(frames - 1) & 1];
     int x, y, w, h;
     pd_core_geometry(&x, &y, &w, &h);

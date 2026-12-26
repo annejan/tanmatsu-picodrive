@@ -247,6 +247,14 @@ static void test_files(const char* dir) {
     snprintf(path, sizeof(path), "%s/settings.txt", dir);
     remove(path);
     settings_t s, t;
+    CHECK(settings_region_for_file(REGION_AUTO, "Lambo (PAL).sms") == REGION_EU);
+    CHECK(settings_region_for_file(REGION_AUTO, "demo [pal].sms") == REGION_EU);
+    CHECK(settings_region_for_file(REGION_AUTO, "Game (Europe).gg") == REGION_EU);
+    CHECK(settings_region_for_file(REGION_AUTO, "The Spiral 50hz.bin") == REGION_EU);
+    CHECK(settings_region_for_file(REGION_AUTO, "Game (E) [!].md") == REGION_EU);
+    CHECK(settings_region_for_file(REGION_AUTO, "Palace (USA).md") == REGION_AUTO);
+    CHECK(settings_region_for_file(REGION_AUTO, "Europe.sms") == REGION_AUTO);
+    CHECK(settings_region_for_file(REGION_JP, "Lambo (PAL).sms") == REGION_JP);
     CHECK(!settings_load(&s, path));
     CHECK(s.picture == PICTURE_WHOLE && s.volume == 60 && s.region == REGION_AUTO && s.six_buttons && !s.two_players &&
           !s.fast);
