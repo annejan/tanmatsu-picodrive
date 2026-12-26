@@ -1,6 +1,6 @@
 # Changes
 
-## 0.1.1 (not released yet)
+## 0.1.1 (2026-12-26)
 
 - USB gamepad: with a second USB device beside the pad, such as a mouse,
   unplugging that device made the pad stop. Fixed.
