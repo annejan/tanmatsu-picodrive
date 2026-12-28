@@ -913,6 +913,30 @@ One claim of 25 minutes, folders `/sd/picodrive-test` and `/sd/amiga-test` only.
   record's lines the same before and after each picture. A step that stays is then a real one, at the
   save, the load or the start, and it is to look into.
 
+### Run E on the badge (2026-12-28, 03:38 to 03:41, volume 0): the pause for a picture holds
+
+Build `579419e` as `test.picodrive` (1,144,784 bytes, crc32 on AppFS `0xa87a8197`), the script
+`pd-autorunE.txt`, record in `docs/badge-runs/2026-12-28-menu-test-3.txt`.
+
+- **No step of the ring's count at any picture in play** (four: after Save from the menu, after Load
+  from the menu, after F2 and F3, after a start that goes on), where every such picture made 8 to 33
+  before. The four pictures are right ("Saved in slot 3", "Loaded slot 3", the game, "Where you left
+  off").
+- **Save and Load from the menu, and a start that goes on: no underrun.** The count stood at 75 from
+  the start through both, with a record line between each of them and its picture this time. Job 2
+  (a start that goes on): "0 underruns in play".
+- **One step stays, at F3 in play**: 75 to 76 in the two seconds in which F3 loaded slot 3 into the
+  running game (job 1: "1 underruns in play", longest drawn frame 40.8 ms: the frame that takes the
+  state). One underrun is 512 frames, 16 ms of a held sample, at the moment the game jumps to another
+  place. The first slot's F3 made none (67 ms in the game's frame then): the frame of a load is about
+  as long as the ring holds (65 ms), so it comes out 0 or 1. It is in `7bee129` and in 0.1.1 as well:
+  that code did not change. Not repaired; a repair would be to make the load a pause as the menu is
+  one (silence before the state goes in).
+- Speed: 60.2 and 60.1 frames a second, all drawn.
+- **Left on the badge**: `579419e` as `test.picodrive` for the owner. The run's files are deleted by
+  name (the state of slot 3, the `.resume`, six pictures), `settings.txt` is back at volume 60 and read
+  back, no script on the card.
+
 ## Lessons for the skill
 
 - A demo is a better emulator test than a game, and needs a better reference than a game does: two
@@ -1249,9 +1273,9 @@ One claim of 25 minutes, folders `/sd/picodrive-test` and `/sd/amiga-test` only.
   itself. Make the picture a pause as the menu is one (silence into the ring, the time out of the
   figures), or the figure "underruns in play" means nothing. This is the second instrument of this
   port that did so: on 26 December it was a line of the record. Source: this file, "After the slot";
-  `main/main.c`, `run_game()`, commit `579419e`. Badge: the fault yes (seven pictures, seven steps),
-  the repair not yet. Belongs: port-game, tests on the badge, and diagnostics.md (pictures of a
-  running game).
+  `main/main.c`, `run_game()`, commit `579419e`. Badge: yes, both: seven pictures made seven steps,
+  and with the pause four pictures made none (run E). Belongs: port-game, tests on the badge, and
+  diagnostics.md (pictures of a running game).
 - Before a cause is named for a count, follow the count through the record line by line. I wrote
   "underruns at Save and Load from the menu and at a start that goes on" in two reports, from the
   totals of the jobs; the lines show that every step lies at a picture of the test and none at a save,
@@ -1259,3 +1283,9 @@ One claim of 25 minutes, folders `/sd/picodrive-test` and `/sd/amiga-test` only.
   0.7 s later), say that the record cannot part them. Source: `docs/badge-runs/2026-12-28-menu-test.txt`
   (runs A to C) and `2026-12-28-menu-test-2.txt` (run D). Badge: yes. Belongs: port-game, reading a
   test's record.
+- A state that is loaded into a running game costs one long frame (here 40 to 67 ms for 141 KB: a copy
+  of the game as it is, then the load), which is about what the sound ring holds: one underrun or
+  none. Make the load a short pause with silence if it must be clean; the game jumps to another place
+  there in any case. Source: run E, `docs/badge-runs/2026-12-28-menu-test-3.txt` (the count's only
+  step is at F3); `main/main.c`, `state_into_game()`. Badge: yes. Belongs: port-game, saves (state
+  loads in play).
