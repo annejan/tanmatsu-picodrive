@@ -1257,4 +1257,5 @@ One claim of 25 minutes, folders `/sd/picodrive-test` and `/sd/amiga-test` only.
   totals of the jobs; the lines show that every step lies at a picture of the test and none at a save,
   a load or a start. And where two events lie between the same two lines (the save and the picture
   0.7 s later), say that the record cannot part them. Source: `docs/badge-runs/2026-12-28-menu-test.txt`
-  and the records of the same night. Badge: yes. Belongs: port-game, reading a test's record.
+  (runs A to C) and `2026-12-28-menu-test-2.txt` (run D). Badge: yes. Belongs: port-game, reading a
+  test's record.

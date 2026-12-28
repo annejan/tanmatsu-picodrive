@@ -1,0 +1,36 @@
+start: application v0.1.1-8-g7bee129, built Dec 28 2026 02:52:17, ELF 5e910fcfd, reset reason 3 (restart by software), internal 125987 free, PSRAM 30583652 free
+2667 ms: ELF 5e910fcfd; settings read from the card: picture=1 volume=0 region=0 six_buttons=1 two_players=0 fast=0 (after the test's set line)
+4477 ms: job 1 battery RAM: -1 bytes read from the card (-1: no file), 16384 in the cartridge, first bytes 0 0, sum 00000000
+4603 ms: job 1 where it was left, 141191 bytes: the game goes on there
+4630 ms: 0.0 fps, internal 73639 free (least 73207, largest block 63488), PSRAM 26865632 free (least 26271704), stack main 13512 left; 0.0 frames/s, 0.0 drawn; ms a frame: drawn 0.0, not drawn 0.0; FM on core 1 0.0; 0.0 shown; ring 2048, 75 underruns
+6672 ms: 59.7 fps, internal 70035 free (least 69107, largest block 59392), PSRAM 26865632 free (least 26271704), stack main 13512 left; 59.7 frames/s, 59.7 drawn; ms a frame: drawn 14.7, not drawn 0.0; FM on core 1 2.3; 58.3 shown; ring 1942, 75 underruns
+8707 ms: 58.9 fps, internal 69519 free (least 68591, largest block 59392), PSRAM 26865632 free (least 26271704), stack main 13512 left; 59.0 frames/s, 59.0 drawn; ms a frame: drawn 14.0, not drawn 0.0; FM on core 1 2.4; 59.5 shown; ring 2092, 75 underruns
+11251 ms: 0.0 fps, internal 69347 free (least 68075, largest block 59392), PSRAM 26857436 free (least 26271704), stack main 13512 left; 0.0 frames/s, 0.0 drawn; ms a frame: drawn 0.0, not drawn 0.0; FM on core 1 0.0; 0.4 shown; ring 2092, 75 underruns
+12225 ms: job 1 picture /sd/picodrive-test/shot1a.raw: ESP_OK
+14251 ms: 0.0 fps, internal 69347 free (least 68075, largest block 59392), PSRAM 26857436 free (least 26271704), stack main 13512 left; 0.0 frames/s, 0.0 drawn; ms a frame: drawn 0.0, not drawn 0.0; FM on core 1 0.0; 1.3 shown; ring 2092, 75 underruns
+15751 ms: job 1 picture /sd/picodrive-test/shot1b.raw: ESP_OK
+17770 ms: 0.0 fps, internal 70035 free (least 68075, largest block 59392), PSRAM 26860376 free (least 26271704), stack main 13512 left; 0.0 frames/s, 0.0 drawn; ms a frame: drawn 0.0, not drawn 0.0; FM on core 1 0.0; 0.9 shown; ring 2092, 75 underruns
+19801 ms: 0.0 fps, internal 69347 free (least 68075, largest block 59392), PSRAM 26852180 free (least 26271704), stack main 13512 left; 0.0 frames/s, 0.0 drawn; ms a frame: drawn 0.0, not drawn 0.0; FM on core 1 0.0; 0.0 shown; ring 2092, 75 underruns
+20546 ms: job 1 picture /sd/picodrive-test/shot1c.raw: ESP_OK
+21196 ms: job 1 menu: 9 pictures drawn, 5878 us each, the longest 11433 us
+21236 ms: job 1 where the game is: written, 141191 bytes, 790 ms on the card
+22638 ms: 30.3 fps, internal 70035 free (least 68075, largest block 59392), PSRAM 26865632 free (least 26271704), stack main 13512 left; 30.3 frames/s, 29.3 drawn; ms a frame: drawn 13.8, not drawn 5.5; FM on core 1 2.5; 28.9 shown; ring 2182, 75 underruns
+23493 ms: job 1 picture /sd/picodrive-test/shot1d.raw: ESP_OK
+24668 ms: 44.3 fps, internal 70035 free (least 68075, largest block 59392), PSRAM 26865632 free (least 26271704), stack main 13512 left; 44.3 frames/s, 42.4 drawn; ms a frame: drawn 13.8, not drawn 4.8; FM on core 1 2.8; 41.9 shown; ring 2013, 108 underruns
+26701 ms: 60.0 fps, internal 70035 free (least 68075, largest block 59392), PSRAM 26865632 free (least 26271704), stack main 13512 left; 60.0 frames/s, 60.0 drawn; ms a frame: drawn 14.5, not drawn 0.0; FM on core 1 1.7; 60.0 shown; ring 2186, 108 underruns
+28739 ms: 59.8 fps, internal 70035 free (least 68075, largest block 59392), PSRAM 26865632 free (least 26271704), stack main 13512 left; 59.9 frames/s, 59.9 drawn; ms a frame: drawn 14.3, not drawn 0.0; FM on core 1 2.7; 59.9 shown; ring 1846, 108 underruns
+30777 ms: 59.8 fps, internal 70035 free (least 68075, largest block 59392), PSRAM 26865632 free (least 26271704), stack main 13512 left; 59.9 frames/s, 59.9 drawn; ms a frame: drawn 14.1, not drawn 0.0; FM on core 1 2.8; 60.4 shown; ring 2019, 108 underruns
+31722 ms: job 1 Convolved - Resistance (2025) (Mega Drive 60 Hz, picture whole pixels, loaded in 332 ms): 813 frames in 14.1 s: 57.7 frames/s, 57.2 drawn; ms a frame: drawn 14.2, not drawn 5.1; FM on core 1 2.5
+31753 ms: job 1: longest drawn frame 17.6 ms, 19 of 806 drawn frames over 16.6 ms; 33 underruns in play; /sd/picodrive-test/shot1.raw: ESP_OK
+32246 ms: job 1 where the game is: written, 141191 bytes, 459 ms on the card
+32421 ms: job 2 battery RAM: -1 bytes read from the card (-1: no file), 16384 in the cartridge, first bytes 0 0, sum 00000000
+32563 ms: job 2 where it was left, 141191 bytes: the game goes on there
+32807 ms: 20.1 fps, internal 70035 free (least 68075, largest block 59392), PSRAM 26865632 free (least 26271704), stack main 13512 left; 20.2 frames/s, 20.2 drawn; ms a frame: drawn 14.4, not drawn 0.0; FM on core 1 2.9; 19.7 shown; ring 1958, 108 underruns
+34619 ms: job 2 picture /sd/picodrive-test/shot2a.raw: ESP_OK
+34847 ms: 50.9 fps, internal 70035 free (least 68075, largest block 59392), PSRAM 26865632 free (least 26271704), stack main 13512 left; 51.0 frames/s, 49.0 drawn; ms a frame: drawn 14.6, not drawn 5.1; FM on core 1 2.6; 48.5 shown; ring 1872, 128 underruns
+36888 ms: 60.7 fps, internal 70035 free (least 68075, largest block 59392), PSRAM 26865632 free (least 26271704), stack main 13512 left; 60.8 frames/s, 60.8 drawn; ms a frame: drawn 14.2, not drawn 0.0; FM on core 1 2.6; 59.8 shown; ring 2068, 128 underruns
+38950 ms: 50.4 fps, internal 69347 free (least 68075, largest block 59392), PSRAM 26857436 free (least 26271704), stack main 13512 left; 50.4 frames/s, 50.4 drawn; ms a frame: drawn 14.1, not drawn 0.0; FM on core 1 2.6; 50.9 shown; ring 2138, 128 underruns
+39058 ms: job 2 Convolved - Resistance (2025) (Mega Drive 60 Hz, picture whole pixels, loaded in 289 ms): 344 frames in 6.1 s: 56.6 frames/s, 56.0 drawn; ms a frame: drawn 14.3, not drawn 5.1; FM on core 1 2.6
+39107 ms: job 2: longest drawn frame 16.8 ms, 2 of 340 drawn frames over 16.6 ms; 20 underruns in play; /sd/picodrive-test/shot2.raw: ESP_OK
+39636 ms: job 2 where the game is: written, 141191 bytes, 460 ms on the card
+39686 ms: quitting to the launcher
