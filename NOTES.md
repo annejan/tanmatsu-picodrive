@@ -1025,8 +1025,32 @@ What I read, and what follows from it. The last part is a reading, not a proof.
   after the start is the result. Built: 2,174,624 bytes (34 pages), sha256
   `a98a576be6df5a2723e41bb769a7db8c4325361d407aa1629c4c2c2de0d5dadb`, version `v0.16.4-5-g45e7ece`,
   the same sdkconfig as the release test build line for line; copies of it and of its ELF are in
-  the slot's folder. Not run on a badge. If it does not come back, that is the app, and
+  the slot's folder. Not run on a badge then (it ran at 11:38: see the next section). If it does
+  not come back, that is the app, and
   `rom_reset` ends it. The release test build itself is unchanged (sha256 `66c00c98...`).
+
+### The release configuration leaves by its own way (2026-12-28, 11:37 to 11:40, volume 0)
+
+The build of `45e7ece` with `LEAVE=20` (2,174,624 bytes, 34 pages, crc32 on AppFS `0x4e9798f3`), as
+`test.amiga`, with `volume=0` in its settings and nobody at the badge. No JTAG in this slot. Record:
+`docs/badge-runs/2026-12-28-amiga-73c9e8e.txt`, its second part.
+
+- **Two runs, both clean.** Start at 11:38:10: the console showed "ESP-ROM:esp32p4-eco2-20240710",
+  "rst:0xc (SW_CPU_RESET),boot:0x1c (SPI_FAST_FLASH_BOOT)" 21 s into the read, and the launcher gave
+  BadgeLink mode at the first `BADGELINK`. Start at 11:38:49: the same lines after 20 s, BadgeLink
+  mode at the first `BADGELINK` again.
+- **What that shows.** The release configuration (the same sdkconfig line for line, no log, no
+  console, silent restart after a panic) leaves through `leave()` in `main/main.c` and
+  `bsp_device_restart_to_launcher()` from its first question, and the launcher comes back. With
+  the night's analysis this settles the question for the app: the two failures were the recovery
+  over JTAG.
+- **What it does not show.** The event came from a task, not from the button under a finger. The
+  file that ran is not the owner's (`66c00c98...`): it has the task more, 160 bytes. And Leave from
+  the menu of a running Amiga (`leave()` in `port.c`, which first stops the sound and the USB host)
+  has run in debug builds only, three times in the night.
+- Left as found: the owner's start settings back (A500, Desert Dream, volume 100; read back and
+  compared), nothing new in `/sd/amiga-test` (a release build writes no log), `test.amiga` out of
+  AppFS, 56 pages free, the other four apps untouched. Released at 11:39:38.
 
 ## Lessons for the skill
 
@@ -1417,7 +1441,9 @@ What I read, and what follows from it. The last part is a reading, not a proof.
   some seconds (`LEAVE=20`): the code that waits takes it as it takes the button, the release
   configuration leaves by its own function, and the launcher that answers is the result. Build it
   before the night, not after the first hang. Source: tanmatsu-amiga branch `menu`, `45e7ece`
-  (`main/main.c`, `test_leave_task()`; Makefile `LEAVE`). Badge: not yet. Belongs: port-game,
+  (`main/main.c`, `test_leave_task()`; Makefile `LEAVE`). Badge: yes (two runs of 20 s, the launcher
+  back at the first `BADGELINK` both times, where two restarts over JTAG had cost 7 minutes and a
+  reset of the ROM). Belongs: port-game,
   tests on the badge (release builds with nobody there), beside the `RELEASE_TEST` variant.
 - To show that two builds leave by the same code, compare the functions of the way out in both
   disassemblies with the addresses left out (operation and the names it refers to). Eleven functions

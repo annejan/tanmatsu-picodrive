@@ -30,3 +30,16 @@ sha256 66c00c9849926b368ed2205fc8a5a56e31b6d691ce091c578faae1ee79f16489):
 After it: shot-a.raw and states/desert-dream-a-1.ast deleted by name; test.amiga deleted from AppFS;
 amiga500.cfg = amiga500-left.cfg (A500, kick13.rom, desert-dream-a.adf, volume=100), read back
 (amiga3/amiga500-left-readback.cfg, 225 bytes); 56 AppFS pages free; badge released at 04:54.
+
+The same day, 11:37 to 11:40, volume 0, nobody at the badge, no JTAG.
+Release configuration with LEAVE=20 (Amiga branch menu, 45e7ece; 2,174,624 bytes, 34 pages,
+crc32 on AppFS 0x4e9798f3, sha256 a98a576be6df5a2723e41bb769a7db8c4325361d407aa1629c4c2c2de0d5dadb):
+  11:38:10  app_start. console_read until the restart line:
+            "ESP-ROM:esp32p4-eco2-20240710 / Build:Jul 10 2024 /
+            rst:0xc (SW_CPU_RESET),boot:0x1c (SPI_FAST_FLASH_BOOT)", seen after 21 s.
+  11:38:35  badgelink_mode: "in BadgeLink mode after 1 BADGELINK"
+  11:38:49  app_start, the second run: the same three lines, seen after 20 s.
+  11:39:14  badgelink_mode: "in BadgeLink mode after 1 BADGELINK"
+After it: amiga500.cfg = the owner's start settings (volume=100; found so, put back so, read back
+and compared); /sd/amiga-test holds amiga500.cfg, log.txt, figures.txt, log.old.txt and an empty
+states folder, as before; test.amiga deleted from AppFS; 56 pages free; released at 11:39:38.
