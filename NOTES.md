@@ -777,14 +777,23 @@ The coordinator's order after the owner's "yes": the common menu in the Amiga em
 branch, with every row of its old menu kept (disk swap, second drive, Kickstart, mouse port).
 
 - **Where**: worktree `~/Projects/tanmatsu-amiga-menu`, branch `menu` from `main` (0.16.4, `9e7e7fe`);
-  commits `c6919e6` and `2d24d12`, not pushed. The main checkout `~/Projects/tanmatsu-amiga` belongs to
-  another session and was not touched. Its `port-kit` submodule is new and points at `25c2482` of the
+  commits `c6919e6`, `2d24d12` and `81a5635`, not pushed. The main checkout `~/Projects/tanmatsu-amiga` belongs to
+  another session and was not touched. Its `port-kit` submodule is new and points at `1f18a74` of the
   kit's branch `menu`, which is on no remote.
-- **The kit's branch `menu`** has five commits now: `9236e92`, `8bddb6a`, `833b136` (what PicoDrive's
-  test build has), `2aa78db` (the USB library's core is a build choice), `3604cde` (each list keeps its
-  own place) and `25c2482` (a click at a list's edge does not move the list). The last two were found
-  by the Amiga's test by mouse. PicoDrive's submodule stays at `833b136`: its lists all fit the page
-  but the file list, which these two faults do not reach.
+- **The kit's branch `menu`** has seven commits now: `9236e92`, `8bddb6a`, `833b136` (what the PicoDrive
+  test build of the badge run above has), `2aa78db` (the USB library's core is a build choice),
+  `3604cde` (each list keeps its own place), `25c2482` (a click at a list's edge does not move the
+  list) and `1f18a74` (a click with no pointer on the screen chooses nothing; a button held from the
+  game is no press when a key waits at the first look). `3604cde` and `25c2482` were found by the
+  Amiga's test by mouse, `1f18a74` by a second reader of the Amiga's glue. This repository's submodule
+  is at `1f18a74` from `7bee129` on.
+- **A second reader** of the Amiga's glue found no crash and no lost data, and ten smaller faults.
+  Repaired: the two in the kit; Other game restarted without a question; opening the menu did not let
+  go of the keys' joystick in port 1 nor of the CD32 pad's buttons on the keys (older than the branch);
+  fire stayed dead after the menu while a direction was held, on pads whose D-pad is buttons; the notes
+  before work that takes seconds were gone; a reason of two lines. Left for the owner: Select with
+  Start on the CD32 gives the game Play before the menu opens; the CD32 and the CDTV have no row for a
+  second floppy drive.
 - **The rows**: Back to the game, Disk (Left and Right put the next disk in and the menu stays; Enter
   shows all), Save, Load (four slots; gone with a hard disk in), Options, Other game, Leave. Options:
   Volume, Picture, Port 1, Second drive, Hard disk, Kickstart, Machine, Disk writes, Hard disk writes,
@@ -1100,4 +1109,22 @@ branch, with every row of its old menu kept (disk swap, second drive, Kickstart,
 - The USB library's tasks need their core as a build choice: it had core 1 fixed, and an emulator whose
   machine runs on core 1 at a high priority needs them on core 0. Source: tanmatsu-port-kit branch
   `menu`, commit `2aa78db` (`CONFIG_TPK_BADGE_HID_CORE`). Badge: not yet. Belongs: tanmatsu skill, USB.
-
+- A click of the mouse with no pointer on the screen must choose nothing. The menu remembered where the
+  pointer was the time before (at first: the middle of the panel), and a left click right after the
+  menu opened chose the row there, which in one app was "Leave". Let such a click only show the
+  pointer. No test by mouse found it: every test moved the mouse before it clicked. Source:
+  tanmatsu-port-kit branch `menu`, commit `1f18a74`; a second reader's report. Badge: no. Belongs:
+  tanmatsu skill, display (menus), and port-game, tests on the PC (a test by mouse also clicks first).
+- When a menu opens, read the pad and the mouse before the first key can end the look: else a button
+  that is held since the game counts as a press at the next look, and the mouse's way since the last
+  menu as a move. Source: tanmatsu-port-kit branch `menu`, commit `1f18a74`. Badge: no. Belongs:
+  tanmatsu skill, USB (gamepads in menus).
+- A list that opens on the item in use needs a question before a choice that restarts: Enter twice is
+  what a player does to leave a list, and here it threw the running game away. Source:
+  tanmatsu-amiga branch `menu`, commit `81a5635` (`other_game()`). Badge: no. Belongs: port-game,
+  menus.
+- Play a badge script on the PC before the slot: the same line of key steps, fed through the BSP's
+  input structures into the real menu code with a stand-in for the machine, prints what the menu asked
+  and writes its pictures. Two scripts of 60 and 70 steps landed on every row as meant at the first
+  try on the PC, with no slot spent on a wrong row. Source: tanmatsu-amiga branch `menu`,
+  `hosttest/amenutest.c`, `replay()`. Badge: not yet. Belongs: port-game, tests on the badge.
