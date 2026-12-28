@@ -1183,7 +1183,7 @@ The owner chose: "same color is probably best" (the common blue for every machin
     0.1.1 wrote on the PC (`badge-check/picodrive/fallback`; this tree's code reads both on the
     PC, the count goes from 2 to 3).
   - Amiga: a new switch, `make build DEVICE=tanmatsu RELEASE=1 TEST=1 STATE=1` (the Amiga's
-    `d20128a` and `7769c03`; `docs/development.md` there). A release build has no script and no
+    `d20128a`, `7769c03` and `17fbe9b`; `docs/development.md` there). A release build has no script and no
     log, and under its real name it reads `/sd/amiga`. This build takes the machine, the
     Kickstart and the disks from the header of the one state in `/sd/amiga-test/state-test`,
     starts with no sound, loads slot 1 as the menu's Load row does, lets the Amiga run for 250
@@ -1195,14 +1195,20 @@ The owner chose: "same color is probably best" (the common blue for every machin
     seconds later. So in this build the wrapped `fopen()`, `remove()` and `rename()` refuse every
     path outside `/sd/amiga-test` (`rofiles.c`), and it writes no settings.
   - If the card has no state of 0.16.4: a writer. The branch `state-writer-0.16.4` of the Amiga's
-    repository (`ab24904`, worktree `~/Projects/tanmatsu-amiga-writer`, local) is the tag
-    `v0.16.4` with four files changed (26 lines added, 13 taken out): what it writes goes to `/sd/amiga-test`, its states to
-    `/sd/amiga-test/state-test`, its script is `/sd/amiga-test/autorun`, and it has the same
-    refusal for every other path. Its debug build saves slot 1 by script and leaves. It is the
-    source of 0.16.4, not the store's binary: the README says so.
+    repository (`ab24904` and `c73df9f`, worktree `~/Projects/tanmatsu-amiga-writer`, local) is
+    the tag `v0.16.4` with four files changed (26 lines added, 13 taken out): what it writes goes
+    to `/sd/amiga-test`, its states to `/sd/amiga-test/state-test`, its choices to `writer.cfg`
+    there (the test folder's `amiga500.cfg` holds what the owner chose in the test build), its
+    script is `/sd/amiga-test/autorun`, and it has the same refusal for every other path. Its
+    debug build saves slot 1 by script and leaves. It is the source of 0.16.4, not the store's
+    binary: the README says so.
 - **Not tested**: none of the three builds for the check has run on a badge. The state test's
-  code was read line by line and builds without a warning; its path through the app is the menu's
-  own request (`REQ_LOAD`).
+  code builds without a warning, and its path through the app is the menu's own request
+  (`REQ_LOAD`). The part that reads the state's header and makes the choices ran on the PC, cut
+  out of `port.c` by a script into a harness (`badge-check/tools/statetest-pc`): no file, an A500
+  state, two states, a state of version 1, a wrong first word, a short file, a CD machine with a
+  name in capitals, a machine number out of range, no folder. Each gives the line and the choices
+  that it should. The step that loads and leaves builds only for the badge.
 
 ## Lessons for the skill
 
@@ -1652,7 +1658,7 @@ The owner chose: "same color is probably best" (the common blue for every machin
   run, end it with one fixed word ("leaving"), and add a watchdog that writes a line and leaves:
   then a log without the last word means a crash, and nothing waits for a key. Load through the
   request that the menu makes, not through a copy of its code. Source: tanmatsu-amiga branch
-  `menu`, `d20128a` and `7769c03` (`port.c`, `state_test_step()`, `port_state_test_choices()`;
+  `menu`, `d20128a`, `7769c03` and `17fbe9b` (`port.c`, `state_test_step()`, `port_state_test_choices()`;
   Makefile `STATE=1`; `docs/development.md`). Badge: no (built, the page check passes, not run).
   Belongs: port-game, `release.md` (an update: the old version's files) and tests on the badge.
 - When the card may hold no save of the released version, have a writer ready: the release's tag
@@ -1661,7 +1667,7 @@ The owner chose: "same color is probably best" (the common blue for every machin
   source, and that is not the store's binary: say which of the two a result rests on. Check its
   strings for every card path before it goes on a badge (`strings -a app.bin | grep /sd/`), and
   give it the same refusal for paths outside the test folder. Source: tanmatsu-amiga branch
-  `state-writer-0.16.4`, `ab24904`. Badge: no. Belongs: port-game, `release.md` (an update).
+  `state-writer-0.16.4`, `ab24904` and `c73df9f`. Badge: no. Belongs: port-game, `release.md` (an update).
 - When the owner tried build A by hand and the release is build B, write down what differs and
   show how small it is. Here A had a colour and a mark for each machine and B has the common
   blue: `git diff --stat A B` names the files (the menu's configuration, the switch, the mark),
