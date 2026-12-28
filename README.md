@@ -156,7 +156,10 @@ On the badge a test runs from `/picodrive/autorun.txt` with nobody there
 script: `keys=3000,power,500,down,right,enter,2000,f3,shot` presses those
 keys through the board support's own queue, so the menu, the slots and
 "where the game was left" run as they do for a player (`player_task()`).
-It cannot press a gamepad or a mouse.
+It cannot press a gamepad or a mouse. `shot` writes the panel's picture to
+the card; in play that is a pause of 0.2 to 0.6 s with silence, as the
+menu is one, and its time is not in the job's figures. "Underruns in play"
+in the record then counts only gaps that a player would hear.
 
 The menu's colour and mark are one line in `main/gamemenu.h`
 (`GAMEMENU_TOUCH`): 1 is the Mega Drive's gold with three buttons, 0 the

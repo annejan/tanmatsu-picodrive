@@ -484,7 +484,8 @@ static struct {
     volatile bool in_menu;
 } player;
 
-// The picture that the script asked for, taken by the task that draws
+// The picture that the script asked for, taken by the task that draws. It
+// writes to the card: in play the caller makes a pause of it (run_game()).
 static void player_shot(void) {
     if (player.shot_due == 0) {
         return;
@@ -1251,7 +1252,20 @@ static int run_game(char* path, size_t path_size, const job_t* job, int job_numb
     }
     quiet(false);
     for (;;) {
-        player_shot();
+        if (player.shot_due != 0) {
+            // A test's picture goes to the card from this task (the picture
+            // must not change under the write): 0.2 to 0.6 s in which the
+            // game stands still. So it is a pause as the menu is one:
+            // silence in the ring meanwhile, and the time is not the game's.
+            // Without that the ring ran dry at every picture in play, and
+            // those were all the "underruns in play" of the badge runs of
+            // 2026-12-28 (8 to 33 a picture, by its size and the card).
+            const int64_t t0 = esp_timer_get_time();
+            quiet(true);
+            player_shot();
+            quiet(false);
+            paused_us += esp_timer_get_time() - t0;
+        }
         const uint32_t ev        = pump_input();
         bool           open_menu = as_player && (ev & (EV_POWER | EV_ESC | EV_MENU)) != 0;
         if (!as_player && (ev & EV_POWER)) {
