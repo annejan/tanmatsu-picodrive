@@ -874,7 +874,8 @@ One claim of 25 minutes, folders `/sd/picodrive-test` and `/sd/amiga-test` only.
   The test builds of that commit: debug 2,352,720 bytes (36 pages), release 2,174,464 bytes (34 pages),
   sha256 `66c00c9849926b368ed2205fc8a5a56e31b6d691ce091c578faae1ee79f16489`, version
   `v0.16.4-4-g73c9e8e`. **This exact build has not run on a badge**: the builds that ran were of
-  `81a5635`, which differs by this change alone. A badge run must show: in a debug build's log
+  `81a5635`, which differs by this change alone. (It ran an hour later: see "The Amiga's build of
+  `73c9e8e` on the badge".) A badge run must show: in a debug build's log
   "clock: <the local time>, time zone <the launcher's string>", and on the Save row the local time of
   a state that was just saved.
 - **The underruns "in play" were the test's own pictures.** The record's lines carry the ring's count
@@ -936,6 +937,96 @@ Build `579419e` as `test.picodrive` (1,144,784 bytes, crc32 on AppFS `0xa87a8197
 - **Left on the badge**: `579419e` as `test.picodrive` for the owner. The run's files are deleted by
   name (the state of slot 3, the `.resume`, six pictures), `settings.txt` is back at volume 60 and read
   back, no script on the card.
+
+### The Amiga's build of `73c9e8e` on the badge (2026-12-28, 04:42 to 04:54, volume 0)
+
+Record: `docs/badge-runs/2026-12-28-amiga-73c9e8e.txt` (the tool's answers word for word). Files:
+`~/Projects/emulator-menu-design/badge-2026-12-28-slot4/`.
+
+- **The time zone works on the badge** (debug test build, 2,352,720 bytes, by script). The log's line:
+  "clock: 2026-12-28 04:43:04, time zone CET-1CEST,M3.5.0,M10.5.0/3". A state saved at 04:43:28
+  (`fs_stat`) shows "1  28 Dec 04:43" on the Save and the Load row (picture `amiga3/shot-a.png`), and
+  the laptop's clock said the same minute. Save 0.5 s, load 0.3 s, Leave from the menu: the launcher
+  came back.
+- **The release test build was started once, and it did not come back by JTAG.** A release build has
+  no script: it asks its start questions and waits for a key, and nobody was there. It found
+  `volume=0` in its settings; the app switches the amplifier on only when the Amiga starts
+  (`speaker_start()`, `components/port/port.c`), so by the code it made no sound. I did not listen
+  with the microphone, and the camera's two pictures were black (a dark room).
+  `badge_recover` with this build's ELF said twice "cpu0 sent to bsp_device_restart_to_launcher
+  (0x40125802, application.elf), but the launcher did not answer", each time after 3.5 minutes and
+  five `BADGELINK`. `badge_recover` with `rom_reset` brought the launcher back in 23 s.
+- **Not shown on a badge: that this release build leaves by its own way** (the power button at a
+  question, or Leave in the menu). That is the one thing the owner's file still owes.
+- Left as found: `shot-a.raw` and the state deleted by name, `test.amiga` out of AppFS (56 pages
+  free), `amiga500.cfg` back at the start settings (A500, Desert Dream, volume 100; read back and
+  compared), no script on the card.
+
+### Why the launcher did not come back (2026-12-28, 04:55 to 05:30, PC only)
+
+What I read, and what follows from it. The last part is a reading, not a proof.
+
+- **The way out is the same code in both builds.** `leave()` in `main/main.c` and in
+  `components/port/port.c` differ between debug and release in log calls only, and neither changed
+  since `v0.16.4`. From `bsp_device_restart_to_launcher()` down to the CPU's reset, eleven functions
+  are the same instruction for instruction in the two programs when the addresses are left out
+  (`samecode.py` on both disassemblies: `esp_restart`, `esp_restart_noos`, its inner part,
+  `esp_system_reset_modules_on_exit`, `vTaskSuspendAll`, the time handler that runs at shutdown, and
+  five more). One function deeper down can write a log line in the debug build only. At a start
+  question the power button's event ends the question and calls `leave()`. Debug builds of this
+  branch left the badge through `leave()` in `port.c` three times this night (`81a5635` twice,
+  `73c9e8e` once), each time from the running Amiga's menu.
+- **Where the app stood.** The debug run's log has the card's scan done 5.2 s after the start. The
+  first recover came 19 s after the release build's start: it stood at its first question, with its
+  main task waiting for a key without a time limit.
+- **What the ROM reset found.** `cpu1: pc 0x4fc00b84, sp 0`: in the ROM, with no stack yet (in
+  the 2023 ROM the address is the start code that runs right after a reset). OpenOCD takes core 1
+  out of reset to examine it (`target/esp32p4.cfg`, `examine-start`), so core 1 was in reset: the
+  app no longer ran on it.
+  `cpu0: pc 0x4fc05350, ra 0x4fc00e0c`: both in the boot ROM's code. `sp 0x4ff3c800`: in the area of
+  the ROM's own stack (0x4ff3afc0 to 0x4ff3cfc0; an app may use that area as heap, so this alone
+  proves nothing). The start selection was already 0. `mcause 0x30000005`: the last trap was
+  exception 5, a load access fault, taken with interrupts off (bit 27, the interrupt enable from
+  before the trap, is 0). `mepc 0x4ff09d38`: in the release program that is
+  `esp_cpu_compare_and_set()`, one instruction behind its atomic load. Every spinlock goes through
+  that function, and `esp_restart()` takes the kernel's on its way (`vTaskSuspendAll()`).
+- **The ROM's names are not certain.** The chip says "ESP-ROM:esp32p4-eco2-20240710". Espressif's
+  ROM symbol files (`esp-rom-elfs`, also the release of 2026-05-28) have the P4's ROM of 2023-08-11
+  and of 2025 (eco5), not this one. In the 2023 ROM the code at 0x4fc00e00 to 0x4fc00f5a is the
+  handler for a fatal exception: it prints the registers and 1 KB of stack and ends in an endless
+  loop. It never resets.
+- **OpenOCD switches every watchdog off at every halt** (`esp32p4_wdt_disable` in the P4's target
+  file, called from the `halted` event: both timer groups, the RTC watchdog and the super
+  watchdog). The app's restart code arms the RTC watchdog again for one second over the boot; a
+  halt after that leaves the chip with none.
+- **The reading.** After the first recover the app's function did its work: the selection was
+  cleared, core 1 was reset and the chip left the app. It then stood in the boot phase, before the
+  launcher was loaded (the second recover still found the app's code at 0x40125802, and the trap's
+  address is the app's code in RAM). The second recover sent cpu0 into the app's function a second
+  time, in a chip that no longer ran the app. It got as far as a spinlock and trapped there. The
+  code reads the lock's word with a plain load a few instructions before the atomic one, and that
+  load passed; an atomic load that works millions of times while the app runs faults only when the
+  CPU is not set up as the app sets it up. The trap went to the ROM's handler, which never resets. So the
+  second try could not work, and a third would not have.
+- **Not known: what stopped the boot after the first recover.** No app code runs there, and the
+  RTC watchdog that the app arms should end any stop within a second. That it did not points at a
+  halt by the debugger after the reset had begun (OpenOCD was still attached for its last three
+  commands: resume, resume for core 1, shutdown), because only a halt takes that watchdog away. I
+  could not show it: the tool keeps no record of OpenOCD's lines, and it keeps the console of its
+  last try only. The same call has sent other release builds to the launcher (the skill's notes:
+  Frotz, OpenTTD), so it is not every time.
+- **So: the recovery over JTAG, as far as the evidence goes; nothing points at the app.** A leave
+  by the power button ends in the same function with no debugger on the chip. What is still owed
+  is one such leave of this release build on a badge.
+- **A build that shows it with nobody there** (Amiga branch `menu`, `45e7ece`):
+  `make build DEVICE=tanmatsu RELEASE=1 TEST=1 LEAVE=20` is the release configuration with one
+  addition: after 20 s a task puts the power button's event into the input queue, and the question
+  that waits takes it as it takes the button. The launcher that answers `BADGELINK` half a minute
+  after the start is the result. Built: 2,174,624 bytes (34 pages), sha256
+  `a98a576be6df5a2723e41bb769a7db8c4325361d407aa1629c4c2c2de0d5dadb`, version `v0.16.4-5-g45e7ece`,
+  the same sdkconfig as the release test build line for line; copies of it and of its ELF are in
+  the slot's folder. Not run on a badge. If it does not come back, that is the app, and
+  `rom_reset` ends it. The release test build itself is unchanged (sha256 `66c00c98...`).
 
 ## Lessons for the skill
 
@@ -1253,8 +1344,9 @@ Build `579419e` as `test.picodrive` (1,144,784 bytes, crc32 on AppFS `0xa87a8197
   (`tm_isdst = -1`), so the zone must be set where the file is written and where it is read. The
   clock itself comes right from the launcher. Source: badge run 2026-12-28 with the Amiga test build
   (`fs_stat` of its log); `main/main.c` of this repository; tanmatsu-amiga branch `menu`, `73c9e8e`
-  (the repair, not yet on a badge); tanmatsu-launcher `main/menu/settings_clock_timezone.c` (the two
-  NVS keys, `timezone` the name and `tz` the string). Badge: the fault yes, the repair not yet.
+  (the repair); tanmatsu-launcher `main/menu/settings_clock_timezone.c` (the two
+  NVS keys, `timezone` the name and `tz` the string). Badge: yes, both: the fault, and the repair an
+  hour later (a state saved at 04:43:28 by `fs_stat` shows "28 Dec 04:43" on its row).
   Belongs: tanmatsu skill, time (RTC and zone); the Amiga port's list.
 - A run at volume 0 leaves volume 0 in the app's settings on the card: put the settings back as the
   last step of the slot, and read them back. The owner starts the app in the morning and hears
@@ -1289,3 +1381,48 @@ Build `579419e` as `test.picodrive` (1,144,784 bytes, crc32 on AppFS `0xa87a8197
   there in any case. Source: run E, `docs/badge-runs/2026-12-28-menu-test-3.txt` (the count's only
   step is at F3); `main/main.c`, `state_into_game()`. Badge: yes. Belongs: port-game, saves (state
   loads in play).
+- After a recover over JTAG that ends in "the launcher did not answer", do not send the same call
+  again. The app's function may have done its work: the chip has reset and stands in the boot phase,
+  and the app's code is still mapped, so the tool's check of 16 bytes passes. The second call then
+  runs the app's restart function where the app no longer lives; it traps at its first spinlock
+  (`mcause` 5, `mepc` in `esp_cpu_compare_and_set`), and the ROM's handler for a fatal exception
+  never resets. Go to `rom_reset` at once. The tool can know: read `mtvec` before it sets `pc`; when
+  it is not the address of the ELF's `_vector_table`, the app is gone. Source: this file, "Why the
+  launcher did not come back"; `~/Projects/emulator-menu-design/badge-2026-12-28-slot4/record.txt`.
+  Badge: yes (two calls of 3.5 minutes each without a launcher, then `rom_reset` in 23 s). Belongs:
+  tanmatsu skill, `unattended.md` ("A hang"); the MCP server's `badge_recover`.
+- OpenOCD switches every watchdog of the P4 off at every halt: the two timer groups, the RTC
+  watchdog and the super watchdog (`esp32p4_wdt_disable`, called from the `halted` event). So after
+  a halt nothing ends a stop by itself, neither in the app nor in the boot after a restart, until
+  code arms a watchdog again; `esp_restart()` arms the RTC watchdog for 1 s, and a halt after that
+  takes it away again. A chip that stays silent after JTAG is to be expected, not a riddle. Source:
+  `openocd-esp32` v0.12.0-esp32-20260424, `share/openocd/scripts/target/esp32p4.cfg` and
+  `esp_common.cfg`. Badge: no (read). Belongs: tanmatsu skill, `unattended.md` (recovery over
+  JTAG) and `serial.md` (JTAG).
+- What `rom_reset` prints before it resets is the only record of a hang, and three lines were
+  missing here: `mtvec` (the app's vector or the ROM's: is the app still there), `mstatus`, and
+  whether each core was halted already when OpenOCD came. `badge_recover` should also keep
+  OpenOCD's own lines and the console of every try: it reports the last 3 s only, and the ROM's
+  banner or a fault's register dump comes in the first second after the jump. Source: this file,
+  "Why the launcher did not come back" (what stopped the boot stays open for want of these). Badge:
+  yes. Belongs: the MCP server (`rom_reset()`, `t_recover()`, `to_badgelink()`).
+- There is no symbol file for the badge's boot ROM. The chip says "esp32p4-eco2-20240710";
+  `esp-rom-elfs` (the tools' 20241011 and upstream's 20260528) has "esp32p4-20230811" as rev0 and an
+  eco5 ROM of 2025. The jump table at 0x4fc00000 is the same (`esp32p4.rom.ld`); the code behind it
+  is not known to be. Name an address inside the ROM from the 2023 file as "about there" and say so.
+  Source: `strings -a` on the ELFs; `components/esp_rom/roms.json` of ESP-IDF 6.0.2. Badge: the ROM's
+  name yes (17 start banners this session). Belongs: tanmatsu skill, JTAG and crash reading.
+- A release build cannot leave without a key, and a restart over JTAG is no test of its own way
+  out. Give the test build a switch that puts the power button's event into the input queue after
+  some seconds (`LEAVE=20`): the code that waits takes it as it takes the button, the release
+  configuration leaves by its own function, and the launcher that answers is the result. Build it
+  before the night, not after the first hang. Source: tanmatsu-amiga branch `menu`, `45e7ece`
+  (`main/main.c`, `test_leave_task()`; Makefile `LEAVE`). Badge: not yet. Belongs: port-game,
+  tests on the badge (release builds with nobody there), beside the `RELEASE_TEST` variant.
+- To show that two builds leave by the same code, compare the functions of the way out in both
+  disassemblies with the addresses left out (operation and the names it refers to). Eleven functions
+  from `bsp_device_restart_to_launcher` to the CPU's reset were the same in the debug and the
+  release program; a call graph from `esp_restart` showed the one difference deeper down (a log
+  line in the debug build). Ten minutes, and it turns "the release build may leave differently" into
+  a fact. Source: `~/Projects/emulator-menu-design/badge-2026-12-28-slot4/samecode.py` and
+  `callgraph.py`. Badge: no. Belongs: port-game, diagnostics (release against debug).
