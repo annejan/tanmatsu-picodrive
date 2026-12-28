@@ -606,6 +606,36 @@ static void make_many(int count) {
     tpk_heartbeat_note("many: %d of %d files made in %d ms", made, count, (int)((esp_timer_get_time() - t0) / 1000));
 }
 
+// ... and takes them away again when the jobs are done: the test leaves no
+// folder of its own in the player's file list
+static void clear_many(void) {
+    const int64_t t0   = esp_timer_get_time();
+    int           gone = 0;
+    DIR*          dir  = opendir(DATA_DIR "/many");
+    if (dir == NULL) {
+        return;
+    }
+    // (taking files out of a folder that is being read can skip some: at
+    // the end, look again from the start, until none is left)
+    for (;;) {
+        char           path[96 + 256];
+        struct dirent* entry = readdir(dir);
+        if (entry == NULL) {
+            rewinddir(dir);
+            entry = readdir(dir);
+            if (entry == NULL) break;
+        }
+        snprintf(path, sizeof(path), DATA_DIR "/many/%s", entry->d_name);
+        if (unlink(path) != 0) break;
+        gone++;
+        tpk_crashlog_progress();
+    }
+    closedir(dir);
+    const bool empty = rmdir(DATA_DIR "/many") == 0;
+    tpk_heartbeat_note("many: %d files taken away in %d ms, the folder is %s", gone,
+                       (int)((esp_timer_get_time() - t0) / 1000), empty ? "gone" : "still there");
+}
+
 // The bytes summed, to tell one battery RAM from another in a test record
 static uint32_t sum_of(const uint8_t* data, size_t size) {
     uint32_t sum = 0;
@@ -1736,6 +1766,12 @@ void app_main(void) {
             // where the game was left, as a player's does
             if (run_game(jobs[i].path, sizeof(jobs[i].path), &jobs[i], i + 1, jobs[i].keys[0] == '\0') ==
                 GAME_TO_LAUNCHER) {
+                break;
+            }
+        }
+        for (int i = 0; i < job_count; i++) {
+            if (jobs[i].many > 0) {
+                clear_many();
                 break;
             }
         }
