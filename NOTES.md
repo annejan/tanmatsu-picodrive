@@ -948,23 +948,36 @@ Record: `docs/badge-runs/2026-12-28-amiga-73c9e8e.txt` (the tool's answers word 
   (`fs_stat`) shows "1  28 Dec 04:43" on the Save and the Load row (picture `amiga3/shot-a.png`), and
   the laptop's clock said the same minute. Save 0.5 s, load 0.3 s, Leave from the menu: the launcher
   came back.
-- **The release test build was started once, and it did not come back by JTAG.** A release build has
-  no script: it asks its start questions and waits for a key, and nobody was there. It found
-  `volume=0` in its settings; the app switches the amplifier on only when the Amiga starts
-  (`speaker_start()`, `components/port/port.c`), so by the code it made no sound. I did not listen
-  with the microphone, and the camera's two pictures were black (a dark room).
+- **The release test build was started once, and it never reached `app_main()`** (2,174,464 bytes,
+  sha256 `66c00c98...`). Its code segment starts at 0x40000020, is 0x14fffc bytes long and ends at
+  0x4015001c, 28 bytes over a 64 KB page edge. The AppFS bootloader (badgeteam/appfs 2.1.0,
+  `appfsBlMapRegions()`) counts a segment's pages from its length, without the 0x20 bytes that the
+  segment starts into its first page: it mapped 21 pages where the code needs 22. In the last 28
+  bytes lies the end of `esp_flash_app_enable_os_functions()` (0x4014ffda to 0x4015000c in the
+  ELF), which `esp_flash_app_init()` calls before `app_main()`. The app hung there. It asked no
+  question, read no settings and switched no amplifier on. The coordinating session found this the
+  same day, with cpu0 at 0x40150004 (Amiga branch `menu`, `265a5f5`; the bootloader's repair is
+  badgeteam/esp32-component-appfs pull request 6). Checked here on the file:
+  `tools/check-page-tail.py` says "the last 28 bytes of the segment at 0x40000020 (0x14fffc bytes)
+  are not mapped by the bootloader", and the debug build of the same commit passes.
+  In the slot nothing showed where the app stood: the console said nothing, and the camera's two
+  pictures were black.
   `badge_recover` with this build's ELF said twice "cpu0 sent to bsp_device_restart_to_launcher
   (0x40125802, application.elf), but the launcher did not answer", each time after 3.5 minutes and
-  five `BADGELINK`. `badge_recover` with `rom_reset` brought the launcher back in 23 s.
-- **Not shown on a badge: that this release build leaves by its own way** (the power button at a
-  question, or Leave in the menu). That is the one thing the owner's file still owes.
+  five `BADGELINK`: it ran the app's restart function in an app that had not finished its start.
+  `badge_recover` with `rom_reset` brought the launcher back in 23 s.
+- **This file cannot start on a badge with that bootloader, so it shows nothing about the app's
+  way out.** The repair in the app is `265a5f5`: 128 bytes in `app_main()` that never run move the
+  end of the code off the page edge, and `make build` checks each binary. The owner tried that
+  build by hand on 2026-12-28: "yes works perfectly".
 - Left as found: `shot-a.raw` and the state deleted by name, `test.amiga` out of AppFS (56 pages
   free), `amiga500.cfg` back at the start settings (A500, Desert Dream, volume 100; read back and
   compared), no script on the card.
 
-### Why the launcher did not come back (2026-12-28, 04:55 to 05:30, PC only)
+### Why the launcher did not come back (2026-12-28, PC only; corrected the same evening)
 
-What I read, and what follows from it. The last part is a reading, not a proof.
+The app never started: the bootloader had not mapped its last page of code (the section above).
+What is measured, what is read from code, and what stays open.
 
 - **The way out is the same code in both builds.** `leave()` in `main/main.c` and in
   `components/port/port.c` differ between debug and release in log calls only, and neither changed
@@ -976,20 +989,23 @@ What I read, and what follows from it. The last part is a reading, not a proof.
   question the power button's event ends the question and calls `leave()`. Debug builds of this
   branch left the badge through `leave()` in `port.c` three times this night (`81a5635` twice,
   `73c9e8e` once), each time from the running Amiga's menu.
-- **Where the app stood.** The debug run's log has the card's scan done 5.2 s after the start. The
-  first recover came 19 s after the release build's start: it stood at its first question, with its
-  main task waiting for a key without a time limit.
-- **What the ROM reset found.** `cpu1: pc 0x4fc00b84, sp 0`: in the ROM, with no stack yet (in
-  the 2023 ROM the address is the start code that runs right after a reset). OpenOCD takes core 1
-  out of reset to examine it (`target/esp32p4.cfg`, `examine-start`), so core 1 was in reset: the
-  app no longer ran on it.
+- **Where the app stood.** Before `app_main()`, in `esp_flash_app_init()`, from its first second:
+  the bootloader maps the pages before the app's first instruction runs. It never came to the
+  card's scan or to a question. No debugger was on the chip until the first recover, 19 s after
+  the start.
+- **What the ROM reset found**, after the two recover calls. `cpu1: pc 0x4fc00b84, sp 0`: in the
+  ROM, with no stack yet (in the 2023 ROM the address is the start code that runs right after a
+  reset). OpenOCD takes core 1 out of reset to examine it (`target/esp32p4.cfg`, `examine-start`),
+  so core 1 was in reset.
   `cpu0: pc 0x4fc05350, ra 0x4fc00e0c`: both in the boot ROM's code. `sp 0x4ff3c800`: in the area of
-  the ROM's own stack (0x4ff3afc0 to 0x4ff3cfc0; an app may use that area as heap, so this alone
-  proves nothing). The start selection was already 0. `mcause 0x30000005`: the last trap was
-  exception 5, a load access fault, taken with interrupts off (bit 27, the interrupt enable from
-  before the trap, is 0). `mepc 0x4ff09d38`: in the release program that is
-  `esp_cpu_compare_and_set()`, one instruction behind its atomic load. Every spinlock goes through
-  that function, and `esp_restart()` takes the kernel's on its way (`vTaskSuspendAll()`).
+  the ROM's own stack (0x4ff3afc0 to 0x4ff3cfc0), which an app's start code still stands on until
+  the scheduler runs; that fits an app that hung before `app_main()`. The start selection was 0.
+  `mcause 0x30000005`: the last trap was exception 5, a load access fault, taken with interrupts
+  off (bit 27, the interrupt enable from before the trap, is 0). `mepc 0x4ff09d38`: in the release
+  program that is `esp_cpu_compare_and_set()`, one instruction behind its atomic load. Every
+  spinlock goes through that function, and `esp_restart()` takes the kernel's on its way
+  (`vTaskSuspendAll()`). The two registers keep the last trap only, and nothing read them before
+  the first recover: the record does not say in which of the two calls it came.
 - **The ROM's names are not certain.** The chip says "ESP-ROM:esp32p4-eco2-20240710". Espressif's
   ROM symbol files (`esp-rom-elfs`, also the release of 2026-05-28) have the P4's ROM of 2023-08-11
   and of 2025 (eco5), not this one. In the 2023 ROM the code at 0x4fc00e00 to 0x4fc00f5a is the
@@ -998,41 +1014,36 @@ What I read, and what follows from it. The last part is a reading, not a proof.
 - **OpenOCD switches every watchdog off at every halt** (`esp32p4_wdt_disable` in the P4's target
   file, called from the `halted` event: both timer groups, the RTC watchdog and the super
   watchdog). The app's restart code arms the RTC watchdog again for one second over the boot; a
-  halt after that leaves the chip with none.
-- **The reading.** After the first recover the app's function did its work: the selection was
-  cleared, core 1 was reset and the chip left the app. It then stood in the boot phase, before the
-  launcher was loaded (the second recover still found the app's code at 0x40125802, and the trap's
-  address is the app's code in RAM). The second recover sent cpu0 into the app's function a second
-  time, in a chip that no longer ran the app. It got as far as a spinlock and trapped there. The
-  code reads the lock's word with a plain load a few instructions before the atomic one, and that
-  load passed; an atomic load that works millions of times while the app runs faults only when the
-  CPU is not set up as the app sets it up. The trap went to the ROM's handler, which never resets. So the
-  second try could not work, and a third would not have.
-- **Not known: what stopped the boot after the first recover.** No app code runs there, and the
-  RTC watchdog that the app arms should end any stop within a second. That it did not points at a
-  halt by the debugger after the reset had begun (OpenOCD was still attached for its last three
-  commands: resume, resume for core 1, shutdown), because only a halt takes that watchdog away. I
-  could not show it: the tool keeps no record of OpenOCD's lines, and it keeps the console of its
-  last try only. The same call has sent other release builds to the launcher (the skill's notes:
-  Frotz, OpenTTD), so it is not every time.
-- **So: the recovery over JTAG, as far as the evidence goes; nothing points at the app.** A leave
-  by the power button ends in the same function with no debugger on the chip. What is still owed
-  is one such leave of this release build on a badge.
-- **A build that shows it with nobody there** (Amiga branch `menu`, `45e7ece`):
+  halt after that leaves the chip with none. This is read from the files. It had no part in the
+  hang: the page was missing before any debugger came.
+- **What the two recover calls did.** Each set cpu0 to the app's
+  `bsp_device_restart_to_launcher()`. That function's code at 0x40125802 lies in a mapped page, so
+  the tool's check of 16 bytes passed. But the app had not finished its start: no scheduler ran,
+  and cpu0 stood on the start code's stack. The function did not bring the launcher back, either
+  time. The same call has sent other release builds to the launcher (the skill's notes: Frotz,
+  OpenTTD); those apps were running.
+- **Not known: why the restart function fails from there.** The record has a load access fault at
+  a spinlock's atomic load and, at the end, cpu0 in the boot ROM's code. It has no more: the tool
+  reads no register before it sets `pc`, keeps no record of OpenOCD's lines, and keeps the console
+  of its last try only.
+- **So: neither the app's way out nor the recovery over JTAG is at fault.** The file could not
+  start. A restart over JTAG is still no test of an app's own way out, and here it could not even
+  be a recovery.
+- **A build that leaves with nobody there** (Amiga branch `menu`, `45e7ece`):
   `make build DEVICE=tanmatsu RELEASE=1 TEST=1 LEAVE=20` is the release configuration with one
   addition: after 20 s a task puts the power button's event into the input queue, and the question
   that waits takes it as it takes the button. The launcher that answers `BADGELINK` half a minute
   after the start is the result. Built: 2,174,624 bytes (34 pages), sha256
   `a98a576be6df5a2723e41bb769a7db8c4325361d407aa1629c4c2c2de0d5dadb`, version `v0.16.4-5-g45e7ece`,
   the same sdkconfig as the release test build line for line; copies of it and of its ELF are in
-  the slot's folder. Not run on a badge then (it ran at 11:38: see the next section). If it does
-  not come back, that is the app, and
-  `rom_reset` ends it. The release test build itself is unchanged (sha256 `66c00c98...`).
+  the slot's folder. It ran at 11:38 (the next section). Its code segment is 0x15008c bytes long,
+  144 bytes more, and ends at 0x401500ac, in a page that the bootloader maps: its size, not its
+  timer, is why it started where the build without the timer hung.
 
 ### The release configuration leaves by its own way (2026-12-28, 11:37 to 11:40, volume 0)
 
 The build of `45e7ece` with `LEAVE=20` (2,174,624 bytes, 34 pages, crc32 on AppFS `0x4e9798f3`), as
-`test.amiga`, with `volume=0` in its settings and nobody at the badge. No JTAG in this slot. Record:
+`test.amiga`, with `volume=0` in its settings and nobody at the badge. Record:
 `docs/badge-runs/2026-12-28-amiga-73c9e8e.txt`, its second part.
 
 - **Two runs, both clean.** Start at 11:38:10: the console showed "ESP-ROM:esp32p4-eco2-20240710",
@@ -1041,13 +1052,14 @@ The build of `45e7ece` with `LEAVE=20` (2,174,624 bytes, 34 pages, crc32 on AppF
   mode at the first `BADGELINK` again.
 - **What that shows.** The release configuration (the same sdkconfig line for line, no log, no
   console, silent restart after a panic) leaves through `leave()` in `main/main.c` and
-  `bsp_device_restart_to_launcher()` from its first question, and the launcher comes back. With
-  the night's analysis this settles the question for the app: the two failures were the recovery
-  over JTAG.
-- **What it does not show.** The event came from a task, not from the button under a finger. The
-  file that ran is not the owner's (`66c00c98...`): it has the task more, 160 bytes. And Leave from
-  the menu of a running Amiga (`leave()` in `port.c`, which first stops the sound and the USB host)
-  has run in debug builds only, three times in the night.
+  `bsp_device_restart_to_launcher()` from its first question, and the launcher comes back.
+- **Why this build ran and the build of `73c9e8e` did not.** Its code segment is 144 bytes longer
+  (0x15008c against 0x14fffc) and ends 172 bytes into its last page, so the bootloader maps all of
+  it. The other ends 28 bytes into that page and loses it. The run says nothing about that file.
+- **What it does not show.** The event came from a task, not from the button under a finger. And
+  Leave from the menu of a running Amiga (`leave()` in `port.c`, which first stops the sound and
+  the USB host) ran in debug builds only in these slots, three times in the night. The owner has
+  since tried the build of `265a5f5` by hand ("yes works perfectly").
 - Left as found: the owner's start settings back (A500, Desert Dream, volume 100; read back and
   compared), nothing new in `/sd/amiga-test` (a release build writes no log), `test.amiga` out of
   AppFS, 56 pages free, the other four apps untouched. Released at 11:39:38.
@@ -1405,31 +1417,43 @@ The build of `45e7ece` with `LEAVE=20` (2,174,624 bytes, 34 pages, crc32 on AppF
   there in any case. Source: run E, `docs/badge-runs/2026-12-28-menu-test-3.txt` (the count's only
   step is at F3); `main/main.c`, `state_into_game()`. Badge: yes. Belongs: port-game, saves (state
   loads in play).
-- After a recover over JTAG that ends in "the launcher did not answer", do not send the same call
-  again. The app's function may have done its work: the chip has reset and stands in the boot phase,
-  and the app's code is still mapped, so the tool's check of 16 bytes passes. The second call then
-  runs the app's restart function where the app no longer lives; it traps at its first spinlock
-  (`mcause` 5, `mepc` in `esp_cpu_compare_and_set`), and the ROM's handler for a fatal exception
-  never resets. Go to `rom_reset` at once. The tool can know: read `mtvec` before it sets `pc`; when
-  it is not the address of the ELF's `_vector_table`, the app is gone. Source: this file, "Why the
-  launcher did not come back"; `~/Projects/emulator-menu-design/badge-2026-12-28-slot4/record.txt`.
-  Badge: yes (two calls of 3.5 minutes each without a launcher, then `rom_reset` in 23 s). Belongs:
-  tanmatsu skill, `unattended.md` ("A hang"); the MCP server's `badge_recover`.
+- After `badge_recover` with an ELF ends in "the launcher did not answer", do not send the same
+  call again: go to `rom_reset` at once. The ELF way runs the app's own restart function, and that
+  needs an app that has finished its start. Here the app hung before `app_main()` (the bootloader
+  had not mapped its last page of code). The tool's check of 16 bytes passed all the same, because
+  the restart function's own page was mapped, and the function did not bring the launcher back,
+  twice. The tool can know: it has the ELF, so let it print the function in which each core's `pc`
+  and `ra` lie before it sets `pc`. Source: this file, "Why the launcher did not come back";
+  `~/Projects/emulator-menu-design/badge-2026-12-28-slot4/record.txt`. Badge: yes (two calls of 3.5
+  minutes each without a launcher, then `rom_reset` in 23 s; cpu0's place, 0x40150004, was read by
+  the coordinating session later that day, not in the slot). Belongs: tanmatsu skill,
+  `unattended.md` ("A hang"); the MCP server's `badge_recover`.
 - OpenOCD switches every watchdog of the P4 off at every halt: the two timer groups, the RTC
   watchdog and the super watchdog (`esp32p4_wdt_disable`, called from the `halted` event). So after
   a halt nothing ends a stop by itself, neither in the app nor in the boot after a restart, until
   code arms a watchdog again; `esp_restart()` arms the RTC watchdog for 1 s, and a halt after that
-  takes it away again. A chip that stays silent after JTAG is to be expected, not a riddle. Source:
-  `openocd-esp32` v0.12.0-esp32-20260424, `share/openocd/scripts/target/esp32p4.cfg` and
+  takes it away again. Do not wait for a watchdog after a halt. This explains no hang by itself: I
+  read it to explain the Amiga release build's, and that hang was there before any debugger came.
+  Source: `openocd-esp32` v0.12.0-esp32-20260424, `share/openocd/scripts/target/esp32p4.cfg` and
   `esp_common.cfg`. Badge: no (read). Belongs: tanmatsu skill, `unattended.md` (recovery over
   JTAG) and `serial.md` (JTAG).
-- What `rom_reset` prints before it resets is the only record of a hang, and three lines were
-  missing here: `mtvec` (the app's vector or the ROM's: is the app still there), `mstatus`, and
-  whether each core was halted already when OpenOCD came. `badge_recover` should also keep
-  OpenOCD's own lines and the console of every try: it reports the last 3 s only, and the ROM's
-  banner or a fault's register dump comes in the first second after the jump. Source: this file,
-  "Why the launcher did not come back" (what stopped the boot stays open for want of these). Badge:
-  yes. Belongs: the MCP server (`rom_reset()`, `t_recover()`, `to_badgelink()`).
+- What `badge_recover` prints is the only record of a hang, and the line that names this one was
+  missing: where cpu0 stood before the tool moved it. The ELF way sets `pc` and reads nothing
+  first; `rom_reset` printed the registers only after two such calls had run code there. Let both
+  ways print for each core `pc`, `ra`, `sp`, `mepc`, `mcause` and `mtvec`, with the ELF's function
+  names, before any change. `badge_recover` should also keep OpenOCD's own lines and the console
+  of every try: it reports the last 3 s only, and the ROM's banner or a fault's register dump
+  comes in the first second after the jump. Source: this file, "Why the launcher did not come
+  back" (why the restart function failed stays open for want of these). Badge: yes. Belongs: the
+  MCP server (`rom_reset()`, `t_recover()`, `to_badgelink()`).
+- Do not write where a silent app stands from its code. I reported that the release build "asks
+  its start questions and waits for a key". The console had said nothing and the camera's pictures
+  were black; the app had never reached `app_main()`. On that I built a reading that blamed the
+  debugger, and a run of another build that seemed to confirm it. When an app shows nothing and
+  says nothing, first find out whether it started: each core's `pc` over JTAG, with nothing
+  changed, and the page check on the file. Source: this file, "The Amiga's build of `73c9e8e` on
+  the badge" and "Why the launcher did not come back" as corrected; Amiga branch `menu`, `265a5f5`.
+  Badge: yes. Belongs: tanmatsu skill, `unattended.md` ("A hang"), before any recovery.
 - There is no symbol file for the badge's boot ROM. The chip says "esp32p4-eco2-20240710";
   `esp-rom-elfs` (the tools' 20241011 and upstream's 20260528) has "esp32p4-20230811" as rev0 and an
   eco5 ROM of 2025. The jump table at 0x4fc00000 is the same (`esp32p4.rom.ld`); the code behind it
@@ -1440,10 +1464,12 @@ The build of `45e7ece` with `LEAVE=20` (2,174,624 bytes, 34 pages, crc32 on AppF
   out. Give the test build a switch that puts the power button's event into the input queue after
   some seconds (`LEAVE=20`): the code that waits takes it as it takes the button, the release
   configuration leaves by its own function, and the launcher that answers is the result. Build it
-  before the night, not after the first hang. Source: tanmatsu-amiga branch `menu`, `45e7ece`
+  before the night, not after the first hang. It proves the configuration, not another file: the
+  switch changes the size, and here the size alone decided whether the app started (the build
+  without the switch ended 28 bytes over a page edge and hung before `app_main()`; the build with
+  it was 144 bytes longer and ran). Source: tanmatsu-amiga branch `menu`, `45e7ece`
   (`main/main.c`, `test_leave_task()`; Makefile `LEAVE`). Badge: yes (two runs of 20 s, the launcher
-  back at the first `BADGELINK` both times, where two restarts over JTAG had cost 7 minutes and a
-  reset of the ROM). Belongs: port-game,
+  back at the first `BADGELINK` both times). Belongs: port-game,
   tests on the badge (release builds with nobody there), beside the `RELEASE_TEST` variant.
 - To show that two builds leave by the same code, compare the functions of the way out in both
   disassemblies with the addresses left out (operation and the names it refers to). Eleven functions
