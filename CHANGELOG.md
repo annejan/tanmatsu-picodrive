@@ -1,6 +1,6 @@
 # Changes
 
-## 0.2.0 (prepared 2026-12-28, not released)
+## 0.2.0 (2026-12-28)
 
 A new menu, and a game goes on where it was left. The battery saves, the
 state and `settings.txt` of 0.1.1 are read as they are: its one state is
@@ -35,10 +35,12 @@ slot 1 of the four.
 
 Tested:
 
-- By hand on the badge, by the owner on 2026-12-28: a test build of this
-  menu ("looks great", "works great too"). That build had the menu in gold
-  with a mark of three buttons. This version has the common blue and no
-  mark, and differs from that build in nothing else.
+- By hand on the badge, by the owner on 2026-12-28, a test build of this
+  version's code with a save folder of its own: once with the badge's keys
+  alone and once with a gamepad alone, choosing a game, Save, Load,
+  Options, another game and Leave. All of it worked.
+- On the badge, by script: copies of three save states that 0.1.1 wrote in
+  the owner's own games load in this version, each where it was saved.
 - By script on the badge, with nobody there, in test builds: the power
   button opens and closes the menu; every page; Save and Load in a slot,
   F2 and F3; a Mega Drive demo and a Game Gear game go on where they were
@@ -54,9 +56,7 @@ Not tested:
 
 - A gamepad and a mouse in the menu by script on the badge: a script
   cannot make their reports.
-- This version under its own name on a badge. Every run there was a test
-  build with its own folder, so no save that 0.1.1 wrote on a card has been
-  read by this version on a badge.
+- Battery RAM that 0.1.1 wrote was read on the PC only, not on a badge.
 
 ## 0.1.1 (2026-12-26)
 
