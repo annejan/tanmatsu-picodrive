@@ -1167,7 +1167,8 @@ One claim of 25 minutes, folders `/sd/picodrive-test` and `/sd/amiga-test` only.
   input structures into the real menu code with a stand-in for the machine, prints what the menu asked
   and writes its pictures. Two scripts of 60 and 70 steps landed on every row as meant at the first
   try on the PC, with no slot spent on a wrong row. Source: tanmatsu-amiga branch `menu`,
-  `hosttest/amenutest.c`, `replay()`. Badge: not yet. Belongs: port-game, tests on the badge.
+  `hosttest/amenutest.c`, `replay()`. Badge: yes (2026-12-28: both scripts did on the badge what the
+  replay said, row for row). Belongs: port-game, tests on the badge.
 - An app that shows or writes file times must set the time zone itself: read `tz` from the NVS
   namespace `system`, `setenv("TZ", ...)` and `tzset()` before the first file is written. Without it
   the times are UTC: a save state's row said 02:08 for a save at 03:09, and the files on the card are
