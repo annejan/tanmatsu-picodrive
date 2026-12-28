@@ -6,8 +6,8 @@
 // Start-up, the leave path and the picture mailbox are those of
 // tanmatsu-port-kit's example (examples/minimal/main/main.c, CC0-1.0).
 //
-// - A list of the ROMs in /sd/roms/megadrive, /sd/roms/sms and /sd/roms/gg
-//   (and the other names in rom_dirs[]).
+// - The start is the list of files, at the game that was chosen last, or
+//   at /sd/roms/megadrive, /sd/roms/sms or /sd/roms/gg (rom_dirs[]).
 // - The emulator runs on this task (core 0); the panel, the sound and USB
 //   are on core 1 (the kit's defaults).
 // - The sound paces the game: every emulated frame writes its samples to the
@@ -20,8 +20,15 @@
 //   reads save states, from and to a copy in memory: the game goes on.
 // - While no game runs (the list, a load, the menu) a task keeps the sound
 //   ring filled with silence.
-// - Esc, or Mode and Start together on a pad, opens the menu (pause_menu()).
-//   What is chosen there is kept in /sd/picodrive/settings.txt.
+// - The power button opens the menu, and so do Esc, Home or Select with
+//   Start on a pad, and the right mouse button. The menu is the port kit's
+//   (tpk_menu) with PicoDrive's rows (main/gamemenu.c). What is chosen there
+//   is kept on the card: for all games in settings.txt, for one game in
+//   games/<file name>.txt.
+// - A game goes on where it was left: when the menu opens, the machine goes
+//   to the card as <name>.resume (beside the game: the saver's task), and
+//   the next start of that game reads it. Restart, in Options, starts it
+//   from its beginning.
 // - A test with nobody at the badge: /sd/picodrive/autorun.txt, see
 //   read_autorun().
 
@@ -31,6 +38,7 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "badge_hid_host.h"
@@ -38,6 +46,7 @@
 #include "bsp/display.h"
 #include "bsp/input.h"
 #include "bsp/power.h"
+#include "bsp/rtc.h"
 #include "bsp/storage.h"
 #include "esp_app_desc.h"
 #include "esp_cpu.h"
@@ -48,8 +57,11 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "freertos/timers.h"
+#include "gamemenu.h"
 #include "input.h"
 #include "menu.h"
+#include "nvs.h"
 #include "nvs_flash.h"
 #include "pd_core.h"
 #include "safefile.h"
@@ -59,39 +71,35 @@
 #include "tpk_crashlog.h"
 #include "tpk_display.h"
 #include "tpk_heartbeat.h"
+#include "tpk_menu.h"
 #include "tpk_sdlog.h"
 
 static char const TAG[] = "picodrive";
 
-#define SD_ROOT  "/sd"
-#define DATA_DIR SD_ROOT "/picodrive"  // log, saves, test files
-#define SAVE_DIR DATA_DIR "/saves"
-#define SETTINGS DATA_DIR "/settings.txt"
+#define SD_ROOT "/sd"
+// Log, saves, test files. A test build (make TEST=1, slug test.picodrive)
+// has a folder of its own, so that the released app's saves stay as they are.
+#ifdef PD_TEST
+#define DATA_DIR SD_ROOT "/picodrive-test"
+#else
+#define DATA_DIR SD_ROOT "/picodrive"
+#endif
+#define SAVE_DIR  DATA_DIR "/saves"
+#define GAMES_DIR DATA_DIR "/games"  // each game's own choices
+#define SETTINGS  DATA_DIR "/settings.txt"
 
-// Where the ROMs are, and what the list calls them. The first name of each
-// system is the one the README gives; the others are what ROM collections
-// for other emulators call the same folder.
-#define MD_ENDINGS  {".md", ".bin", ".gen", ".smd", ".zip", NULL}
-#define SMS_ENDINGS {".sms", ".sg", ".zip", NULL}
-#define GG_ENDINGS  {".gg", ".zip", NULL}
-static const struct {
-    const char* dir;
-    const char* tag;
-    const char* endings[6];
-} rom_dirs[] = {
-    {SD_ROOT "/roms/megadrive", "MD ", MD_ENDINGS},     {SD_ROOT "/roms/genesis", "MD ", MD_ENDINGS},
-    {SD_ROOT "/roms/md", "MD ", MD_ENDINGS},            {SD_ROOT "/roms/sms", "SMS", SMS_ENDINGS},
-    {SD_ROOT "/roms/mastersystem", "SMS", SMS_ENDINGS}, {SD_ROOT "/roms/gg", "GG ", GG_ENDINGS},
-    {SD_ROOT "/roms/gamegear", "GG ", GG_ENDINGS},
+// Where the list of files begins when no game was chosen yet: the first of
+// these that is there. The first name of each system is the one the README
+// gives; the others are what ROM collections for other emulators call the
+// same folder.
+static const char* const rom_dirs[] = {
+    SD_ROOT "/roms/megadrive", SD_ROOT "/roms/genesis", SD_ROOT "/roms/md",       SD_ROOT "/roms/sms",
+    SD_ROOT "/roms/mastersystem", SD_ROOT "/roms/gg",   SD_ROOT "/roms/gamegear", SD_ROOT "/roms",
 };
-#define ROM_DIRS ((int)(sizeof(rom_dirs) / sizeof(rom_dirs[0])))
+#define ROM_DIRS  ((int)(sizeof(rom_dirs) / sizeof(rom_dirs[0])))
+#define ROM_TYPES "md bin gen smd sms sg gg zip"
 
 #define NAME_LEN 128
-#define MAX_ROMS 1000
-typedef struct {
-    uint8_t dir;
-    char    name[NAME_LEN];
-} rom_t;
 
 #define MAX_SKIP 3  // at least one frame in four is drawn
 
@@ -99,9 +107,22 @@ typedef struct {
 
 static uint16_t* game_pics[3];   // PD_PIC_W x PD_PIC_H
 static uint16_t* game_shown[3];  // the part of each that was offered to the panel last
-static uint16_t* menu_pics[2];   // MENU_W x MENU_H
+static uint16_t* menu_pics[2];   // MENU_W x MENU_H: the start and "Loading"
+static uint16_t* page_pics[2];   // TPK_MENU_W x TPK_MENU_H: the menu
 static settings_t settings;
 static bool       settings_dirty;  // changed since the file was written
+
+// The game that runs
+static struct {
+    bool            loaded;
+    char            base[NAME_LEN];  // the file's name without folders and ending: the name of its saves
+    char            file[NAME_LEN];  // and with its ending: the name of where it was left
+    char            dir[sizeof(SAVE_DIR) + 16];  // the folder of its saves
+    char            own_path[sizeof(GAMES_DIR) + NAME_LEN + 8];
+    game_settings_t own;        // its own choices
+    bool            own_dirty;  // changed since the file was written
+    int             region;     // own.region as it was loaded with
+} game;
 
 static uint16_t* free_menu_pic(void) {
     for (;;) {
@@ -119,14 +140,41 @@ static void show_menu_pic(uint16_t* pic) {
     tpk_display_present_async_sized(pic, MENU_W, MENU_H, MENU_W);
 }
 
-// A screen with the title, a message and a footer
-static void show_message(const char* message, const char* footer) {
+// A screen with the title and a message
+static void show_message(const char* message) {
     uint16_t* pic = free_menu_pic();
     menu_clear(pic);
     menu_text(pic, 2, 1, MENU_BLUE, "PicoDrive");
     menu_text(pic, 2, 4, MENU_WHITE, message);
-    menu_text(pic, 2, MENU_ROWS - 2, MENU_GREY, footer);
     show_menu_pic(pic);
+}
+
+// The menu's pictures (tpk_menu_config_t). How long the menu draws into one
+// is counted, for a test's record.
+static struct {
+    int64_t  from;
+    uint32_t pages, sum_us, longest_us;
+} page_time;
+
+static uint16_t* page_picture(void) {
+    for (;;) {
+        for (int i = 0; i < 2; i++) {
+            if (!tpk_display_picture_busy(page_pics[i])) {
+                page_time.from = esp_timer_get_time();
+                return page_pics[i];
+            }
+        }
+        vTaskDelay(1);
+    }
+}
+
+static void page_show(const uint16_t* pic) {
+    const uint32_t us = (uint32_t)(esp_timer_get_time() - page_time.from);
+    page_time.pages++;
+    page_time.sum_us += us;
+    if (us > page_time.longest_us) page_time.longest_us = us;
+    tpk_display_set_pixel_aspect(1.0f);
+    tpk_display_present_async_sized(pic, TPK_MENU_W, TPK_MENU_H, TPK_MENU_W);
 }
 
 // Offers the game's picture to the panel.
@@ -166,6 +214,7 @@ static void show_game_pic(int index) {
 // ---- Input ------------------------------------------------------------------
 
 static QueueHandle_t input_queue;
+static tpk_device_t  menu_by;  // the device that asked for the menu last
 
 static void set_volume(int volume) {
     if (volume < 0) volume = 0;
@@ -184,11 +233,22 @@ static uint32_t pump_input(void) {
     while (input_queue != NULL && xQueueReceive(input_queue, &event, 0) == pdTRUE) {
         events |= input_event(&event);
     }
+    if (events & (EV_POWER | EV_ESC)) {
+        menu_by = TPK_KEYS;
+    }
     badge_hid_state_t usb;
-    badge_hid_take_state(&usb, false, true);
-    const bool connected = input_pad_present(usb.device_connected, usb.gamepad_seen);
-    events |= input_gamepad(connected, connected && usb.gamepad.valid ? &usb.gamepad : NULL);
-    events |= input_repeat((uint32_t)(esp_timer_get_time() / 1000));
+    badge_hid_take_state(&usb, true, true);
+    const bool     connected = input_pad_present(usb.device_connected, usb.gamepad_seen);
+    const uint32_t pad       = input_gamepad(connected, connected && usb.gamepad.valid ? &usb.gamepad : NULL);
+    if (pad & EV_MENU) {
+        menu_by = TPK_PAD;
+    }
+    events |= pad;
+    // The right mouse button asks for the menu too
+    if (usb.mouse_seen && (usb.mouse_pressed & 2)) {
+        menu_by  = TPK_MOUSE;
+        events  |= EV_MENU;
+    }
     if (events & EV_VOL_UP) set_volume(settings.volume + 5);
     if (events & EV_VOL_DOWN) set_volume(settings.volume - 5);
     tpk_crashlog_progress();  // from the event pump, not from the present call
@@ -200,6 +260,11 @@ static void save_settings(void) {
         const bool ok = settings_save(&settings, SETTINGS);
         ESP_LOGI(TAG, "Settings %s", ok ? "written" : "NOT written");
         settings_dirty = !ok;
+    }
+    if (game.own_dirty) {
+        const bool ok = game_settings_save(&game.own, game.own_path);
+        ESP_LOGI(TAG, "%s %s", game.own_path, ok ? "written" : "NOT written");
+        game.own_dirty = !ok;
     }
 }
 
@@ -274,26 +339,6 @@ static void leave(void) {
     bsp_device_restart_to_launcher();
     for (;;) {
         vTaskDelay(portMAX_DELAY);
-    }
-}
-
-// Shows a message until a key is pressed. A key that was down when the
-// message came is released about now: that is not an answer.
-static void wait_message(const char* message, const char* footer) {
-    ESP_LOGW(TAG, "%s", message);
-    tpk_sdlog_flush();
-    show_message(message, footer);
-    vTaskDelay(pdMS_TO_TICKS(500));
-    pump_input();
-    for (;;) {
-        const uint32_t ev = pump_input();
-        if (ev & EV_LAUNCHER) {
-            leave();
-        }
-        if (ev & (EV_ANY_KEY | EV_ESC | EV_ENTER)) {
-            return;
-        }
-        vTaskDelay(pdMS_TO_TICKS(20));
     }
 }
 
@@ -392,7 +437,10 @@ static void beat_extra(char* text, size_t size) {
 
 // One task writes the battery RAM and writes and reads the state file, each
 // from or to a copy in memory, so that the card is never in a frame.
+// A game has SLOTS states, <name>.state (slot 1, as version 0.1 had it) and
+// <name>.2.state to <name>.4.state, and <name>.resume: where it was left.
 enum { STATE_IDLE, STATE_WRITE, STATE_READ, STATE_WRITTEN, STATE_READ_DONE, STATE_FAILED };
+#define SLOT_RESUME 0
 static struct {
     SemaphoreHandle_t go;
     volatile bool     sram_busy;
@@ -405,9 +453,158 @@ static struct {
     int               state;       // STATE_*, through get_state() and set_state()
     uint8_t*          state_copy;  // PD_STATE_MAX bytes
     size_t            state_size;
-    char              state_path[sizeof(SAVE_DIR) + NAME_LEN + 20];
-    int               state_ms;  // the card's part of the last write or read
+    char              state_path[sizeof(SAVE_DIR) + NAME_LEN + 32];
+    int               state_slot;  // the slot of the last write or read, or SLOT_RESUME
+    bool              state_save;  // it was a write
+    bool              resume_ok;   // the last write of where the game was left is on the card
+    int               state_ms;    // the card's part of the last write or read
 } saver;
+
+// ---- A player by script (a test with nobody at the badge) -------------------
+
+// A job's word keys=... is a row of steps with commas between them, done from
+// the moment the game runs:
+//   800          wait that many milliseconds
+//   power esc up down left right enter back home end f1 f2 f3 f4
+//                that key: a press and its release 60 ms later, put into the
+//                BSP's queue as its own task does
+//   down*3000    the key held that long
+//   =x           the letter or digit x
+//   shot         the panel's picture to shot<job><a, b, ...>.raw
+// A job with such a row runs as a player's game does: with the game's own
+// choices, its slots and where it was left. What the saver does and how long
+// the menu draws goes to the record. There is no gamepad and no mouse in it:
+// those come from USB reports, and nothing here can make one.
+static struct {
+    int          job;    // the job that a script plays in, or 0
+    const char*  steps;
+    TaskHandle_t task;
+    volatile int shot_due;  // a picture is asked for: its number, from 1
+    int          shots;
+    volatile bool in_menu;
+} player;
+
+// The picture that the script asked for, taken by the task that draws
+static void player_shot(void) {
+    if (player.shot_due == 0) {
+        return;
+    }
+    char path[64];
+    snprintf(path, sizeof(path), DATA_DIR "/shot%d%c.raw", player.job, 'a' + (player.shot_due - 1) % 26);
+    const esp_err_t dumped = tpk_display_dump(path, false);
+    tpk_heartbeat_note("job %d picture %s: %s", player.job, path, esp_err_to_name(dumped));
+    player.shot_due = 0;
+}
+
+static void player_press(const char* name, int hold_ms) {
+    static const struct {
+        const char*                name;
+        bsp_input_navigation_key_t key;
+    } keys[] = {
+        {"esc", BSP_INPUT_NAVIGATION_KEY_ESC},     {"up", BSP_INPUT_NAVIGATION_KEY_UP},
+        {"down", BSP_INPUT_NAVIGATION_KEY_DOWN},   {"left", BSP_INPUT_NAVIGATION_KEY_LEFT},
+        {"right", BSP_INPUT_NAVIGATION_KEY_RIGHT}, {"enter", BSP_INPUT_NAVIGATION_KEY_RETURN},
+        {"back", BSP_INPUT_NAVIGATION_KEY_BACKSPACE}, {"home", BSP_INPUT_NAVIGATION_KEY_HOME},
+        {"end", BSP_INPUT_NAVIGATION_KEY_END},     {"f1", BSP_INPUT_NAVIGATION_KEY_F1},
+        {"f2", BSP_INPUT_NAVIGATION_KEY_F2},       {"f3", BSP_INPUT_NAVIGATION_KEY_F3},
+        {"f4", BSP_INPUT_NAVIGATION_KEY_F4},
+    };
+    bsp_input_event_t event = {0};
+    if (strcmp(name, "power") == 0) {
+        event.type             = INPUT_EVENT_TYPE_ACTION;
+        event.args_action.type = BSP_INPUT_ACTION_TYPE_POWER_BUTTON;
+    } else if (name[0] == '=') {
+        event.type                  = INPUT_EVENT_TYPE_KEYBOARD;
+        event.args_keyboard.ascii   = name[1];
+        event.args_keyboard.utf8[0] = name[1];
+        bsp_input_inject_event(&event);
+        return;
+    } else {
+        event.type = INPUT_EVENT_TYPE_NAVIGATION;
+        for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
+            if (strcmp(name, keys[i].name) == 0) event.args_navigation.key = keys[i].key;
+        }
+        if (event.args_navigation.key == BSP_INPUT_NAVIGATION_KEY_NONE) {
+            tpk_heartbeat_note("job %d: no key \"%s\"", player.job, name);
+            return;
+        }
+    }
+    for (int down = 1; down >= 0; down--) {
+        if (event.type == INPUT_EVENT_TYPE_ACTION) {
+            event.args_action.state = down;
+        } else {
+            event.args_navigation.state = down;
+        }
+        bsp_input_inject_event(&event);
+        if (down) vTaskDelay(pdMS_TO_TICKS(hold_ms));
+    }
+}
+
+static void player_task(void* arg) {
+    (void)arg;
+    for (const char* c = player.steps; *c != '\0';) {
+        char         word[24];
+        const size_t n = strcspn(c, ",");
+        snprintf(word, sizeof(word), "%.*s", (int)(n < sizeof(word) - 1 ? n : sizeof(word) - 1), c);
+        c          += n + (c[n] == ',');
+        char* star  = strchr(word, '*');
+        if (star != NULL) *star = '\0';
+        if (word[0] >= '0' && word[0] <= '9') {
+            vTaskDelay(pdMS_TO_TICKS(atoi(word)));
+        } else if (strcmp(word, "shot") == 0) {
+            vTaskDelay(pdMS_TO_TICKS(150));  // what the step before did is on the panel by then
+            player.shot_due = ++player.shots;
+            while (player.shot_due != 0) {
+                vTaskDelay(pdMS_TO_TICKS(10));
+            }
+        } else {
+            player_press(word, star != NULL ? atoi(star + 1) : 60);
+            vTaskDelay(pdMS_TO_TICKS(60));
+        }
+    }
+    // A script that ends inside the menu would hold the test for ever
+    for (int i = 0; i < 5 && player.in_menu; i++) {
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        if (player.in_menu) player_press("power", 60);
+    }
+    vTaskSuspend(NULL);  // run_game() removes it
+}
+
+static void player_start(int job, const char* steps) {
+    player.job   = job;
+    player.steps = steps;
+    player.shots = player.shot_due = 0;
+    xTaskCreatePinnedToCore(player_task, "player", 4096, NULL, 2, &player.task, 0);
+}
+
+static void player_stop(void) {
+    if (player.task != NULL) {
+        vTaskDelete(player.task);
+        player.task = NULL;
+    }
+    player.shot_due = 0;  // player.job stays for the record until the game is unloaded
+}
+
+// A folder with this many empty files, for the list: a job's word many=500
+static void make_many(int count) {
+    const int64_t t0   = esp_timer_get_time();
+    int           made = 0;
+    mkdir(DATA_DIR "/many", 0777);
+    for (int i = 0; i < count && i < 1000; i++) {
+        char        path[96];
+        struct stat st;
+        snprintf(path, sizeof(path), DATA_DIR "/many/%c%s %03d.md", 'A' + i * 7 % 26, i % 3 ? "ame" : "ALLEY", i);
+        if (stat(path, &st) != 0) {
+            FILE* f = fopen(path, "w");
+            if (f != NULL) {
+                fclose(f);
+                made++;
+            }
+        }
+        tpk_crashlog_progress();
+    }
+    tpk_heartbeat_note("many: %d of %d files made in %d ms", made, count, (int)((esp_timer_get_time() - t0) / 1000));
+}
 
 // The bytes summed, to tell one battery RAM from another in a test record
 static uint32_t sum_of(const uint8_t* data, size_t size) {
@@ -500,10 +697,23 @@ static long load_sram(void) {
     return got;
 }
 
+static void slot_path(char* path, size_t size, int slot) {
+    if (slot == SLOT_RESUME) {
+        // By the whole file name: a state is of one ROM, and this one is
+        // read without the player asking. ("Game.md" and "Game.zip" share
+        // their battery RAM and their slots, as they did in 0.1.)
+        snprintf(path, size, "%s/%s.resume", game.dir, game.file);
+    } else if (slot == 1) {
+        snprintf(path, size, "%s/%s.state", game.dir, game.base);
+    } else {
+        snprintf(path, size, "%s/%s.%d.state", game.dir, game.base, slot);
+    }
+}
+
 // Starts a state save (a copy now, the card later) or a state load (the card
 // now, the game changes when the file is in memory: take_state()). False
 // when the one before has not finished, or the copy failed.
-static bool start_state(bool save) {
+static bool start_state(bool save, int slot) {
     if (saver.state_copy == NULL || get_state() != STATE_IDLE) {
         return false;
     }
@@ -513,38 +723,180 @@ static bool start_state(bool save) {
             return false;
         }
     }
+    slot_path(saver.state_path, sizeof(saver.state_path), slot);
+    saver.state_slot = slot;
+    saver.state_save = save;
+    if (save && slot == SLOT_RESUME) {
+        saver.resume_ok = false;
+    }
     set_state(save ? STATE_WRITE : STATE_READ);
     xSemaphoreGive(saver.go);
     return true;
 }
 
-// What the saver finished since the last call: NULL for nothing, else a line
-// for the player. A state that was read goes into the game here.
-static const char* take_state(void) {
-    const int state = get_state();
-    if (state == STATE_WRITTEN) {
-        set_state(STATE_IDLE);
-        return "State saved";
+// Puts a state into the game. One that fails half-way leaves the game
+// half-changed: so the game as it is now is kept, to go back to.
+static bool state_into_game(const uint8_t* data, size_t size) {
+    saver.resume_ok        = false;  // the game is somewhere else than the card has it
+    uint8_t*     back      = heap_caps_malloc(PD_STATE_MAX, MALLOC_CAP_SPIRAM);
+    const size_t back_size = back != NULL ? pd_core_state_to_memory(back, PD_STATE_MAX) : 0;
+    const bool   ok        = pd_core_state_from_memory(data, size);
+    if (!ok && back_size != 0) {
+        pd_core_state_from_memory(back, back_size);
     }
-    if (state == STATE_READ_DONE) {
-        // A state that fails half-way leaves the game half-changed: keep
-        // the game as it is now, to go back to.
-        uint8_t*     back      = heap_caps_malloc(PD_STATE_MAX, MALLOC_CAP_SPIRAM);
-        const size_t back_size = back != NULL ? pd_core_state_to_memory(back, PD_STATE_MAX) : 0;
-        const bool   ok        = pd_core_state_from_memory(saver.state_copy, saver.state_size);
-        if (!ok && back_size != 0) {
-            pd_core_state_from_memory(back, back_size);
-        }
-        free(back);
-        set_state(STATE_IDLE);
-        return ok ? "State loaded" : "This state does not load";
-    }
-    if (state == STATE_FAILED) {
-        set_state(STATE_IDLE);
-        return "No saved state";
-    }
-    return NULL;
+    free(back);
+    return ok;
 }
+
+// What the saver finished since the last call. A state that was read goes
+// into the game here.
+typedef enum { TOOK_NOTHING, TOOK_SAVED, TOOK_NOT_SAVED, TOOK_LOADED, TOOK_NO_FILE, TOOK_NO_LOAD } took_t;
+static took_t take_state(void) {
+    const int state = get_state();
+    took_t    took  = TOOK_NOTHING;
+    if (state == STATE_WRITTEN) {
+        took = TOOK_SAVED;
+        if (saver.state_slot == SLOT_RESUME) {
+            saver.resume_ok = true;
+        }
+    } else if (state == STATE_READ_DONE) {
+        took = state_into_game(saver.state_copy, saver.state_size) ? TOOK_LOADED : TOOK_NO_LOAD;
+    } else if (state == STATE_FAILED) {
+        took = saver.state_save ? TOOK_NOT_SAVED : TOOK_NO_FILE;
+    }
+    if (took != TOOK_NOTHING) {
+        if (saver.state_slot == SLOT_RESUME) {
+            // Holding the power button leaves about half a second for this
+            ESP_LOGI(TAG, "Where the game is: %s, %u bytes, %d ms on the card",
+                     took == TOOK_SAVED ? "written" : "NOT written", (unsigned)saver.state_size, saver.state_ms);
+        }
+        if (player.job != 0) {
+            static const char* const names[] = {"",       "written",         "NOT written", "read into the game",
+                                                "no file", "does NOT load"};
+            tpk_heartbeat_note("job %d %s%.0d: %s, %u bytes, %d ms on the card", player.job,
+                               saver.state_slot == SLOT_RESUME ? "where the game is" : "slot ",
+                               saver.state_slot, names[took], (unsigned)saver.state_size, saver.state_ms);
+        }
+        set_state(STATE_IDLE);
+    }
+    return took;
+}
+
+// The line for the player; NULL for what needs none (where the game was
+// left goes to the card without a word)
+static const char* took_line(took_t took, char* text, size_t size) {
+    if (took == TOOK_NOTHING || saver.state_slot == SLOT_RESUME) {
+        return NULL;
+    }
+    switch (took) {
+        case TOOK_SAVED: snprintf(text, size, "Saved in slot %d", saver.state_slot); break;
+        case TOOK_LOADED: snprintf(text, size, "Loaded slot %d", saver.state_slot); break;
+        case TOOK_NO_FILE: snprintf(text, size, "Slot %d is empty", saver.state_slot); break;
+        case TOOK_NOT_SAVED: snprintf(text, size, "Not saved: the card did not take it"); break;
+        default: snprintf(text, size, "Slot %d does not load", saver.state_slot); break;
+    }
+    return text;
+}
+
+// Waits until the saver has done what it was given. Returns what that was.
+static took_t wait_for_saver(void) {
+    while (get_state() == STATE_WRITE || get_state() == STATE_READ) {
+        tpk_crashlog_progress();
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    return take_state();
+}
+
+// ---- The menu's work (gamemenu_host_t) -------------------------------------
+
+// A day and a time as a slot's row shows it. False: the clock was not set
+// then, so the time means nothing.
+static bool when_text(time_t t, char* text, size_t size) {
+    static const char* const months[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                           "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    struct tm                tm;
+    if (t < 1735689600 || localtime_r(&t, &tm) == NULL) {  // before 2025
+        return false;
+    }
+    snprintf(text, size, "%d %s %02d:%02d", tm.tm_mday, months[tm.tm_mon % 12], tm.tm_hour, tm.tm_min);
+    return true;
+}
+
+static bool menu_slot(int slot, char* text, size_t size) {
+    char   path[sizeof(saver.state_path)];
+    time_t when;
+    slot_path(path, sizeof(path), slot);
+    if (!safefile_when(path, &when)) {
+        return false;
+    }
+    if (!when_text(when, text, size)) {
+        snprintf(text, size, "saved");
+    }
+    return true;
+}
+
+static const char* menu_save(int slot) {
+    // Where the game was left may be on its way to the card. Nothing else
+    // can be: what F2 or F3 began was waited for when the menu opened.
+    wait_for_saver();
+    if (!start_state(true, slot)) {
+        return "Not saved: no memory for it";
+    }
+    return wait_for_saver() == TOOK_SAVED ? NULL : "Not saved: the card did not take it";
+}
+
+static const char* menu_load(int slot) {
+    wait_for_saver();
+    if (!start_state(false, slot)) {
+        return "Not loaded: no memory for it";
+    }
+    switch (wait_for_saver()) {
+        case TOOK_LOADED: return NULL;
+        case TOOK_NO_FILE: return "This slot is empty";
+        default: return "This state does not load";
+    }
+}
+
+static void menu_changed(bool own) {
+    if (own) {
+        game.own_dirty = true;
+    } else {
+        settings_dirty = true;
+    }
+    if (own && game.loaded && game.own.region != game.region) {
+        // The game runs on as the machine it was loaded as, and starts the
+        // next time as another: where it is now is nothing to go on from
+        // then. It goes from the card now, not when the game is left: the
+        // power may be gone before that.
+        char path[sizeof(saver.state_path)];
+        wait_for_saver();
+        slot_path(path, sizeof(path), SLOT_RESUME);
+        safefile_remove(path);
+        saver.resume_ok = false;
+    }
+    tpk_audio_set_volume(settings.volume);
+    if (game.loaded) {
+        pd_core_six_buttons(game.own.six_buttons && pd_core_system() == PD_SYSTEM_MD);
+        pd_core_fast_renderer(settings.fast);
+        input_two_players(game.own.two_players);
+    }
+}
+
+static void menu_idle(void) {
+    tpk_crashlog_progress();  // the menu waits for the player: that is no stall
+    player_shot();
+}
+
+static tpk_menu_config_t menu_config = {
+    .machine = "",
+    .picture = page_picture,
+    .show    = page_show,
+    .volume  = gamemenu_volume_key,
+    .idle    = menu_idle,
+    .root    = SD_ROOT,
+    .accent  = GAMEMENU_ACCENT,  // gamemenu.h has the line to change
+    .mark    = GAMEMENU_MARK,
+};
 
 // ---- A test with nobody at the badge ----------------------------------------
 
@@ -565,7 +917,8 @@ static const char* take_state(void) {
 // region=n is the machine (1 America, 2 Europe, 3 Japan); state saves a
 // state at half the time and loads it at three quarters; menu opens the menu
 // at a third of the time, for two seconds, and writes its picture to
-// shot<n>m.raw.
+// shot<n>m.raw; keys=... is a player by script (player_task()); many=500
+// makes a folder with that many empty files for the list.
 // A "set" line changes settings as the menu does (the names of
 // settings.txt): they are written to the card and stay.
 #define MAX_JOBS 6
@@ -576,6 +929,8 @@ typedef struct {
     int  skip;  // -1: by the sound ring
     int  region;
     bool fit, tv, six, parts, fm0, fast, state, menu;
+    char keys[240];  // a player by script (player_task())
+    int  many;       // make this many files for the list first
     int  pads;
     struct {
         uint32_t frame, mask, len;
@@ -650,6 +1005,10 @@ static void read_autorun(void) {
                 j->state = true;
             } else if (strcmp(word, "menu") == 0) {
                 j->menu = true;
+            } else if (strncmp(word, "keys=", 5) == 0) {
+                snprintf(j->keys, sizeof(j->keys), "%s", word + 5);
+            } else if (strncmp(word, "many=", 5) == 0) {
+                j->many = atoi(word + 5);
             } else if (strncmp(word, "pad=", 4) == 0) {
                 const char* p = word + 4;
                 while (*p != '\0' && j->pads < MAX_PADS) {
@@ -673,7 +1032,12 @@ static void read_autorun(void) {
 
 // ---- The game ---------------------------------------------------------------
 
-enum { GAME_TO_LIST, GAME_TO_LAUNCHER };
+enum {
+    GAME_TO_LIST,      // it did not load, or its test is over
+    GAME_TO_LAUNCHER,  // Leave
+    GAME_OTHER,        // another file was chosen: it is in `path`
+    GAME_RESTART,      // this one again, from its beginning
+};
 
 static const char* system_name(void) {
     switch (pd_core_system()) {
@@ -694,205 +1058,25 @@ static void base_name(char* out, size_t size, const char* path) {
     }
 }
 
-// ---- The menu in a game -----------------------------------------------------
-
-enum { MENU_RESUME, MENU_QUIT, MENU_LAUNCHER };
-enum {
-    ITEM_RESUME,
-    ITEM_SAVE,
-    ITEM_LOAD,
-    ITEM_RESET,
-    ITEM_PICTURE,
-    ITEM_PAD,
-    ITEM_PLAYERS,
-    ITEM_REGION,
-    ITEM_RENDERER,
-    ITEM_QUIT,
-    ITEMS
-};
-
-static void item_text(char* text, size_t size, int item) {
-    switch (item) {
-        case ITEM_RESUME: snprintf(text, size, "Back to the game"); break;
-        case ITEM_SAVE: snprintf(text, size, "Save state"); break;
-        case ITEM_LOAD: snprintf(text, size, "Load state"); break;
-        case ITEM_RESET: snprintf(text, size, "Reset the game"); break;
-        case ITEM_PICTURE: snprintf(text, size, "Picture   %s", settings_picture_name(settings.picture)); break;
-        case ITEM_PAD: snprintf(text, size, "Pad       %s", settings.six_buttons ? "six buttons" : "three buttons"); break;
-        case ITEM_PLAYERS:
-            snprintf(text, size, "Players   %s",
-                     settings.two_players ? "USB pad is 1, keys are 2" : "keys and USB pad are 1");
-            break;
-        case ITEM_REGION: snprintf(text, size, "Machine   %s", settings_region_name(settings.region)); break;
-        case ITEM_RENDERER: snprintf(text, size, "Drawing   %s", settings.fast ? "fast, with faults" : "accurate"); break;
-        case ITEM_QUIT: snprintf(text, size, "Stop the game"); break;
-        default: text[0] = '\0'; break;
-    }
-}
-
-// The game stands still while this shows. Returns MENU_*; *toast is a line
-// to show over the game after it, or NULL. `dump`: nobody is at the badge:
-// show the menu for two seconds, write its picture to that file and go back.
-static int pause_menu(const char* base, const char** toast, const char* dump) {
-    int items[ITEMS];
-    int count = 0;
-    for (int i = 0; i < ITEMS; i++) {
-        if ((i == ITEM_PAD || i == ITEM_RENDERER) && pd_core_system() != PD_SYSTEM_MD) {
-            continue;
-        }
-        items[count++] = i;
-    }
-    quiet(true);
-    *toast             = NULL;
-    const char*   note = "";
-    int           at   = 0;
-    bool          draw = true;
-    int           wait = STATE_IDLE;  // the state action this menu waits for
-    const int64_t t0   = esp_timer_get_time();
-    pump_input();
-    for (;;) {
-        if (draw) {
-            uint16_t* pic = free_menu_pic();
-            menu_clear(pic);
-            menu_text(pic, 2, 1, MENU_BLUE, "PicoDrive");
-            char line[MENU_COLS + 1];
-            snprintf(line, sizeof(line), "%s, %s", system_name(), pd_core_pal() ? "50 Hz" : "60 Hz");
-            menu_text(pic, MENU_COLS - 2 - (int)strlen(line), 1, MENU_GREY, line);
-            snprintf(line, sizeof(line), "%.46s", base);
-            menu_text(pic, 2, 3, MENU_WHITE, line);
-            for (int i = 0; i < count; i++) {
-                const int row = 6 + i + (items[i] >= ITEM_PICTURE ? 1 : 0) + (items[i] == ITEM_QUIT ? 1 : 0);
-                if (i == at) {
-                    menu_bar(pic, row, 0x0010);
-                }
-                item_text(line, sizeof(line), items[i]);
-                menu_text(pic, 4, row, i == at ? MENU_WHITE : MENU_GREY, line);
-            }
-            snprintf(line, sizeof(line), "Volume    %d  (the volume keys)", settings.volume);
-            menu_text(pic, 4, 20, MENU_GREY, line);
-            menu_text(pic, 2, 22, MENU_YELLOW, note);
-            menu_text(pic, 2, MENU_ROWS - 4, MENU_GREY,
-                      "Up Down: choose   Enter: do or change\n"
-                      "Esc: back to the game\n"
-                      "Pad: Start or B = Enter, A = back");
-            show_menu_pic(pic);
-            draw = false;
-        }
-        if (dump != NULL) {
-            if (esp_timer_get_time() - t0 > 2000000) {
-                tpk_display_dump(dump, false);
-                break;
-            }
-            pump_input();
-            vTaskDelay(pdMS_TO_TICKS(20));
-            continue;
-        }
-        const uint32_t ev = pump_input();
-        if (ev & EV_LAUNCHER) {
-            save_settings();
-            return MENU_LAUNCHER;
-        }
-        if (wait != STATE_IDLE) {
-            // The card is busy with the state: nothing else until it is done
-            const char* done = take_state();
-            if (done != NULL) {
-                if (wait == STATE_READ) {
-                    *toast = done;
-                    break;
-                }
-                note = done;
-                wait = STATE_IDLE;
-                draw = true;
-            }
-            vTaskDelay(pdMS_TO_TICKS(10));
-            continue;
-        }
-        if (ev & (EV_ESC | EV_MENU | EV_BACK)) {
-            break;
-        }
-        if (ev & (EV_VOL_UP | EV_VOL_DOWN)) {
-            draw = true;
-        }
-        if (ev & EV_UP) {
-            at   = (at + count - 1) % count;
-            note = "";
-            draw = true;
-        }
-        if (ev & EV_DOWN) {
-            at   = (at + 1) % count;
-            note = "";
-            draw = true;
-        }
-        const int  item   = items[at];
-        const bool choice = item >= ITEM_PICTURE && item <= ITEM_RENDERER;
-        if ((ev & EV_ENTER) || (choice && (ev & (EV_LEFT | EV_RIGHT)))) {
-            const int step = (ev & EV_LEFT) ? -1 : 1;
-            draw           = true;
-            note           = "";
-            switch (item) {
-                case ITEM_RESUME: goto resume;
-                case ITEM_SAVE:
-                case ITEM_LOAD:
-                    take_state();  // one that F2 or F3 started just before the menu
-                    if (start_state(item == ITEM_SAVE)) {
-                        wait = item == ITEM_SAVE ? STATE_WRITE : STATE_READ;
-                        note = item == ITEM_SAVE ? "Saving" : "Loading";
-                    } else {
-                        note = "The card is busy";
-                    }
-                    break;
-                case ITEM_RESET:
-                    ESP_LOGI(TAG, "Reset");
-                    pd_core_reset();
-                    goto resume;
-                case ITEM_PICTURE:
-                    settings.picture = (settings.picture + PICTURE_MODES + step) % PICTURE_MODES;
-                    settings_dirty   = true;
-                    break;
-                case ITEM_PAD:
-                    settings.six_buttons = !settings.six_buttons;
-                    settings_dirty       = true;
-                    pd_core_six_buttons(settings.six_buttons);
-                    break;
-                case ITEM_PLAYERS:
-                    settings.two_players = !settings.two_players;
-                    settings_dirty       = true;
-                    input_two_players(settings.two_players);
-                    break;
-                case ITEM_REGION:
-                    settings.region = (settings.region + REGION_MODES + step) % REGION_MODES;
-                    settings_dirty  = true;
-                    note            = "The machine changes when a game is started.";
-                    break;
-                case ITEM_RENDERER:
-                    settings.fast  = !settings.fast;
-                    settings_dirty = true;
-                    pd_core_fast_renderer(settings.fast);
-                    break;
-                case ITEM_QUIT:
-                    save_settings();
-                    return MENU_QUIT;
-                default: break;
-            }
-        }
-        vTaskDelay(pdMS_TO_TICKS(20));
-    }
-resume:
-    save_settings();
-    return MENU_RESUME;
-}
-
-// Runs a ROM until the player leaves it, or for a job's seconds.
-static int run_game(const char* path, const job_t* job, int job_number) {
-    char base[NAME_LEN];
-    base_name(base, sizeof(base), path);
-    char text[NAME_LEN + 40];
+// Runs a ROM until the player leaves it, or for a job's seconds. `path` is
+// in and out: another game that the player chose in the menu comes back in
+// it (GAME_OTHER). `fresh`: from its beginning, not from where it was left.
+static int run_game(char* path, size_t path_size, const job_t* job, int job_number, bool fresh) {
+    const char* file_name = strrchr(path, '/');
+    file_name             = file_name != NULL ? file_name + 1 : path;
+    base_name(game.base, sizeof(game.base), path);
+    snprintf(game.file, sizeof(game.file), "%s", file_name);
+    const char* const base = game.base;
+    // A job with a script runs as a player's game does
+    const bool as_player = job == NULL || job->keys[0] != '\0';
+    char              text[NAME_LEN + 40];
     snprintf(text, sizeof(text), "Loading\n%.44s", base);
-    show_message(text, "");
+    show_message(text);
     ESP_LOGI(TAG, "Loading %s", path);
     tpk_sdlog_flush();
 
-    // A job has its own settings, for as long as it runs
+    // The game's own choices: its file, or what settings.txt has for all
+    // games. A job has its own, for as long as it runs.
     const settings_t kept       = settings;
     const bool       kept_dirty = settings_dirty;
     if (job != NULL) {
@@ -901,9 +1085,12 @@ static int run_game(const char* path, const job_t* job, int job_number) {
         settings.fast        = job->fast;
         settings.region      = job->region;
     }
+    snprintf(game.own_path, sizeof(game.own_path), GAMES_DIR "/%.*s.txt", NAME_LEN - 1, file_name);
+    const bool own_found = game_settings_load(&game.own, &settings, as_player ? game.own_path : "");
+    game.own_dirty       = false;
+    game.region          = game.own.region;
     pd_core_fast_renderer(settings.fast);
-    const char* file_name = strrchr(path, '/');
-    pd_core_region(settings_region_for_file(settings.region, file_name ? file_name + 1 : path));
+    pd_core_region(settings_region_for_file(game.own.region, file_name));
     pd_core_fm_other_core(job == NULL || !job->fm0);
     const int64_t load_start = esp_timer_get_time();
     const char*   error      = pd_core_load(path);
@@ -915,20 +1102,24 @@ static int run_game(const char* path, const job_t* job, int job_number) {
             tpk_heartbeat_note("job %d %s: NOT loaded: %s", job_number, base, error);
             return GAME_TO_LIST;
         }
-        wait_message(error, "Press a key");
+        tpk_sdlog_flush();
+        menu_config.machine = "";
+        gamemenu_not_loaded(base, error);
         return GAME_TO_LIST;
     }
-    pd_core_six_buttons(settings.six_buttons && pd_core_system() == PD_SYSTEM_MD);
+    game.loaded = true;
+    const bool mega_drive = pd_core_system() == PD_SYSTEM_MD;
+    pd_core_six_buttons(game.own.six_buttons && mega_drive);
+    input_two_players(game.own.two_players);
+    menu_config.machine = system_name();
+    gamemenu_keys(mega_drive, &menu_config.keys, &menu_config.key_count);
     timing_parts = job != NULL && job->parts;
     pd_core_time_parts(timing_parts);
     // A folder for each system: the same name on two of them is two games
-    const char* const sys_dir = pd_core_system() == PD_SYSTEM_MD    ? "megadrive"
-                                : pd_core_system() == PD_SYSTEM_SMS ? "sms"
-                                                                    : "gg";
-    snprintf(saver.sram_path, sizeof(saver.sram_path), SAVE_DIR "/%s", sys_dir);
-    mkdir(saver.sram_path, 0777);
-    snprintf(saver.sram_path, sizeof(saver.sram_path), SAVE_DIR "/%s/%s.srm", sys_dir, base);
-    snprintf(saver.state_path, sizeof(saver.state_path), SAVE_DIR "/%s/%s.state", sys_dir, base);
+    snprintf(game.dir, sizeof(game.dir), SAVE_DIR "/%s",
+             mega_drive ? "megadrive" : pd_core_system() == PD_SYSTEM_SMS ? "sms" : "gg");
+    mkdir(game.dir, 0777);
+    snprintf(saver.sram_path, sizeof(saver.sram_path), "%s/%s.srm", game.dir, base);
     const long sram_read = load_sram();
     if (job != NULL) {
         size_t         size;
@@ -942,6 +1133,32 @@ static int run_game(const char* path, const job_t* job, int job_number) {
                                (unsigned long)sum_of(data, size));
         }
     }
+    // Where the game was left. The battery RAM is not part of a state: what
+    // the card has of it stays.
+    bool resumed = false;
+    char resume_path[sizeof(saver.state_path)];
+    slot_path(resume_path, sizeof(resume_path), SLOT_RESUME);
+    saver.resume_ok = false;
+    if (as_player && fresh) {
+        safefile_remove(resume_path);
+    } else if (as_player && saver.state_copy != NULL) {
+        const long got = safefile_read(resume_path, saver.state_copy, PD_STATE_MAX);
+        if (got > 0) {
+            resumed = state_into_game(saver.state_copy, (size_t)got);
+            ESP_LOGI(TAG, "Where it was left, %ld bytes: %s", got, resumed ? "the game goes on there" : "does NOT load");
+            if (job != NULL) {
+                tpk_heartbeat_note("job %d where it was left, %ld bytes: %s", job_number, got,
+                                   resumed ? "the game goes on there" : "does NOT load");
+            }
+            if (!resumed) {
+                safefile_remove(resume_path);
+                pd_core_reset();
+            }
+        }
+    }
+    ESP_LOGI(TAG, "Own choices %s: region %d, six buttons %d, two players %d, slot %d",
+             own_found ? "read" : "not on the card", game.own.region, game.own.six_buttons, game.own.two_players,
+             game.own.slot);
     uint32_t fps_num, fps_den;
     pd_core_fps(&fps_num, &fps_den);
     const int load_ms = (int)((esp_timer_get_time() - load_start) / 1000);
@@ -962,7 +1179,8 @@ static int run_game(const char* path, const job_t* job, int job_number) {
     int            result        = GAME_TO_LIST;
     const char*    toast         = NULL;  // a line over the picture
     int            toast_frames  = 0;
-    char           toast_text[40];
+    char           toast_text[48];
+    uint32_t       resume_frame  = UINT32_MAX;  // the frame that went to the card as where the game was left
     int            state_step    = 0;  // of a job's state test
     int64_t        state_t0      = 0;
     int            state_ms      = 0;
@@ -972,23 +1190,48 @@ static int run_game(const char* path, const job_t* job, int job_number) {
     uint32_t       worst_us      = 0;  // the longest drawn frame
     uint32_t       over_budget   = 0;  // drawn frames that took longer than a frame lasts
     const uint32_t budget_us     = 1000000u * fps_den / fps_num;
-    // A key that started the game (Enter is Start) is not for the game
+    // A button that chose the game in the list is still down: it is not for
+    // the game (the pad's bottom button is B).
+    input_reset();
+    pump_input();
     uint32_t ignore[2] = {input_pad(0), input_pad(1)};
     uint32_t underruns_before, consumed;
     tpk_audio_ring_stats(&underruns_before, &consumed);
+    if (resumed) {
+        toast        = "Going on where you left";
+        toast_frames = 120;
+    }
 
+    gamemenu_host_t host = {
+        .game       = base,
+        .mega_drive = mega_drive,
+        .all        = &settings,
+        .own        = &game.own,
+        .path       = path,
+        .path_size  = path_size,
+        .types      = ROM_TYPES,
+        .slot       = menu_slot,
+        .save       = menu_save,
+        .load       = menu_load,
+        .changed    = menu_changed,
+    };
+
+    if (job != NULL && job->keys[0] != '\0') {
+        player_start(job_number, job->keys);
+    }
     quiet(false);
     for (;;) {
+        player_shot();
         const uint32_t ev        = pump_input();
-        bool           open_menu = job == NULL && (ev & (EV_ESC | EV_MENU)) != 0;
-        if (ev & EV_LAUNCHER) {
-            result = GAME_TO_LAUNCHER;
+        bool           open_menu = as_player && (ev & (EV_POWER | EV_ESC | EV_MENU)) != 0;
+        if (!as_player && (ev & EV_POWER)) {
+            result = GAME_TO_LAUNCHER;  // a test with somebody at the badge after all
             break;
         }
-        if (job == NULL) {
+        if (as_player) {
             if (ev & (EV_F2 | EV_F3)) {
                 const bool save = (ev & EV_F2) != 0;
-                if (!start_state(save)) {
+                if (!start_state(save, game.own.slot)) {
                     toast        = "The card is busy";
                     toast_frames = 90;
                 }
@@ -1016,24 +1259,73 @@ static int run_game(const char* path, const job_t* job, int job_number) {
             menu_done = true;
         }
         if (open_menu) {
-            const int64_t t0     = esp_timer_get_time();
-            const char*   after  = NULL;
-            const int     choice = pause_menu(base, &after, dump[0] != '\0' ? dump : NULL);
-            paused_us           += esp_timer_get_time() - t0;
-            if (choice == MENU_LAUNCHER) {
+            // The game stands still while the menu shows
+            const int64_t t0 = esp_timer_get_time();
+            quiet(true);
+            input_reset();  // the machine lets go of every key
+            gamemenu_did_t did = GAMEMENU_BACK;
+            if (dump[0] != '\0') {
+                // Nobody is at the badge: the menu for two seconds, and its picture
+                gamemenu_show(&host);
+                vTaskDelay(pdMS_TO_TICKS(2000));
+                tpk_display_dump(dump, false);
+            } else {
+                // Holding the power button cuts the power half a second
+                // later: the battery RAM and where the game is go to the
+                // card now, beside the menu.
+                while (saver.sram_busy) {
+                    vTaskDelay(1);  // the write of two seconds after a change: this one must not be lost behind it
+                }
+                if (sram_frames != 0 || pd_core_sram_changed()) {
+                    save_sram(false);
+                    sram_frames = 0;
+                }
+                // What F2 or F3 began just before is finished first: the
+                // saver does one state at a time, and a state that F3 read
+                // belongs in the game before where the game is goes out
+                const char* line = took_line(wait_for_saver(), toast_text, sizeof(toast_text));
+                if (line != NULL) {
+                    toast        = line;
+                    toast_frames = 90;
+                }
+                if (game.own.region == game.region && start_state(true, SLOT_RESUME)) {
+                    resume_frame = frame;
+                }
+                memset(&page_time, 0, sizeof(page_time));
+                tpk_menu_device(menu_by);
+                player.in_menu = true;
+                did            = gamemenu_run(&host);
+                player.in_menu = false;
+                save_settings();
+                if (job != NULL && page_time.pages != 0) {
+                    tpk_heartbeat_note("job %d menu: %u pictures drawn, %u us each, the longest %u us", job_number,
+                                       (unsigned)page_time.pages, (unsigned)(page_time.sum_us / page_time.pages),
+                                       (unsigned)page_time.longest_us);
+                }
+            }
+            paused_us += esp_timer_get_time() - t0;
+            if (did == GAMEMENU_LEAVE) {
                 result = GAME_TO_LAUNCHER;
                 break;
             }
-            if (choice == MENU_QUIT) {
+            if (did == GAMEMENU_OTHER) {
+                result = GAME_OTHER;
                 break;
             }
-            if (after != NULL) {
-                toast        = after;
+            if (did == GAMEMENU_RESTART) {
+                result = GAME_RESTART;
+                break;
+            }
+            if (host.toast[0] != '\0') {
+                toast        = host.toast;
                 toast_frames = 90;
             }
-            clear     = 3;
+            // A button that closed the menu is still down: its press is not
+            // for the game, and not for the menu again.
+            pump_input();
             ignore[0] = input_pad(0);
             ignore[1] = input_pad(1);
+            clear     = 3;
             quiet(false);
             continue;
         }
@@ -1045,14 +1337,14 @@ static int run_game(const char* path, const job_t* job, int job_number) {
                 // No note here: the record is on the card too, and its write
                 // would wait for the saver's, with the game.
                 state_t0 = esp_timer_get_time();
-                state_ok = start_state(state_step == 0);
+                state_ok = start_state(state_step == 0, 1);
                 state_ms = (int)((esp_timer_get_time() - state_t0) / 1000);
                 state_step++;
             }
         }
         {
             const int64_t t0   = esp_timer_get_time();
-            const char*   done = take_state();
+            const char*   done = took_line(take_state(), toast_text, sizeof(toast_text));
             if (done != NULL) {
                 toast        = done;
                 toast_frames = 90;
@@ -1193,10 +1485,21 @@ static int run_game(const char* path, const job_t* job, int job_number) {
                            (unsigned)(budget_us / 1000), (unsigned)(budget_us % 1000 / 100),
                            (unsigned long)(underruns - underruns_before), shot, esp_err_to_name(dumped));
     }
-    while (get_state() == STATE_WRITE || get_state() == STATE_READ) {
-        vTaskDelay(1);  // a state on its way to the card
+    player_stop();
+    wait_for_saver();  // a state on its way to the card
+    if (as_player) {
+        // Where the game was left: on the card since the menu opened, if the
+        // card took it then. A game that restarts, or whose region changed
+        // (another machine than this state is of), starts from its beginning.
+        char resume_path[sizeof(saver.state_path)];
+        slot_path(resume_path, sizeof(resume_path), SLOT_RESUME);
+        if (result == GAME_RESTART || game.own.region != game.region) {
+            safefile_remove(resume_path);
+        } else if (!(saver.resume_ok && resume_frame == frame)) {
+            const bool ok = start_state(true, SLOT_RESUME) && wait_for_saver() == TOOK_SAVED;
+            ESP_LOGI(TAG, "Where it was left: %s", ok ? "written" : "NOT written");
+        }
     }
-    set_state(STATE_IDLE);
     while (saver.sram_busy) {
         vTaskDelay(1);  // a battery save on its way: the next game changes the saver's paths
     }
@@ -1213,6 +1516,8 @@ static int run_game(const char* path, const job_t* job, int job_number) {
     }
     tpk_display_present_wait_ms(500);  // the panel may hold a picture of the game
     pd_core_unload();
+    game.loaded         = false;
+    menu_config.machine = "";
     for (int i = 0; i < 3; i++) {
         game_shown[i] = NULL;
     }
@@ -1222,78 +1527,65 @@ static int run_game(const char* path, const job_t* job, int job_number) {
     }
     save_settings();
     tpk_sdlog_flush();
+    player.job = 0;
     return result;
 }
 
-// ---- The list ---------------------------------------------------------------
+// ---- The start --------------------------------------------------------------
 
-static bool has_ending(const char* name, const char* ending) {
-    const size_t n = strlen(name), e = strlen(ending);
-    return n > e && strcasecmp(name + n - e, ending) == 0;
-}
-
-static int by_name(const void* a, const void* b) {
-    const rom_t* x = a;
-    const rom_t* y = b;
-    const int    c = strcasecmp(x->name, y->name);
-    return c != 0 ? c : (int)x->dir - (int)y->dir;
-}
-
-static int find_roms(rom_t* roms) {
-    int count = 0;
-    for (int d = 0; d < ROM_DIRS; d++) {
-        DIR* dir = opendir(rom_dirs[d].dir);
-        if (dir == NULL) {
-            continue;
-        }
-        struct dirent* entry;
-        while ((entry = readdir(dir)) != NULL && count < MAX_ROMS) {
-            if (entry->d_name[0] == '.' || strlen(entry->d_name) >= NAME_LEN) {
-                continue;
-            }
-            for (int e = 0; rom_dirs[d].endings[e] != NULL; e++) {
-                if (has_ending(entry->d_name, rom_dirs[d].endings[e])) {
-                    roms[count].dir = (uint8_t)d;
-                    snprintf(roms[count].name, NAME_LEN, "%s", entry->d_name);
-                    count++;
-                    break;
-                }
-            }
-        }
-        closedir(dir);
-        tpk_crashlog_progress();
+// The BSP reads every key and the power button in one task with priority 0:
+// in a game that leaves a core no time, it would not run and no key would
+// arrive. The volume-down key comes by way of the timer task (priority 1).
+// Both go above the emulator, the drawing and the sound.
+static void raise_key_tasks(void) {
+    char name[configMAX_TASK_NAME_LEN];  // FreeRTOS cuts the name to this
+    strlcpy(name, "Tanmatsu coprocessor interrupt task", sizeof(name));
+    TaskHandle_t reader = xTaskGetHandle(name);
+    if (reader != NULL) {
+        vTaskPrioritySet(reader, 7);
     }
-    qsort(roms, (size_t)count, sizeof(rom_t), by_name);
-    return count;
+    ESP_LOGI(TAG, "Keyboard task: %s", reader != NULL ? "raised" : "NOT FOUND");
+    vTaskPrioritySet(xTimerGetTimerDaemonTaskHandle(), 7);
 }
 
-#define LIST_ROWS 20
-
-static void draw_list(const rom_t* roms, int count, int selected) {
-    uint16_t* pic = free_menu_pic();
-    menu_clear(pic);
-    menu_text(pic, 2, 1, MENU_BLUE, "PicoDrive");
-    char line[MENU_COLS + 1];
-    snprintf(line, sizeof(line), "%d of %d", selected + 1, count);
-    menu_text(pic, MENU_COLS - 2 - (int)strlen(line), 1, MENU_GREY, line);
-    int first = selected - LIST_ROWS / 2;
-    if (first > count - LIST_ROWS) first = count - LIST_ROWS;
-    if (first < 0) first = 0;
-    for (int i = first; i < count && i < first + LIST_ROWS; i++) {
-        const int row = 3 + i - first;
-        if (i == selected) {
-            menu_bar(pic, row, 0x0010);
+// The clock, for the day and time on a slot's row: the system's time from the
+// badge's clock, in the time zone that the launcher keeps.
+static void set_clock(void) {
+    char         zone[64] = "";
+    nvs_handle_t nvs;
+    if (nvs_open("system", NVS_READONLY, &nvs) == ESP_OK) {
+        size_t size = sizeof(zone);
+        if (nvs_get_str(nvs, "tz", zone, &size) != ESP_OK) {
+            zone[0] = '\0';
         }
-        snprintf(line, sizeof(line), "%s %.42s", rom_dirs[roms[i].dir].tag, roms[i].name);
-        menu_text(pic, 2, row, i == selected ? MENU_WHITE : MENU_GREY, line);
+        nvs_close(nvs);
     }
-    menu_text(pic, 2, MENU_ROWS - 6, MENU_GREY,
-              "Up Down: choose  Left Right: page  Enter: play\n"
-              "In a game: arrows, A S D = A B C (S D = 1 2),\n"
-              "Q W E = X Y Z, Enter = Start, Tab = Mode\n"
-              "Esc: menu  F2 save  F3 load  F4 picture size\n"
-              "USB pad: hold Mode, press Start for the menu");
-    show_menu_pic(pic);
+    if (zone[0] != '\0') {
+        setenv("TZ", zone, 1);
+        tzset();
+    }
+    const esp_err_t res = bsp_rtc_update_time();
+    char            now[24];
+    ESP_LOGI(TAG, "Clock: %s (%s), time zone %s", when_text(time(NULL), now, sizeof(now)) ? now : "not set",
+             esp_err_to_name(res), zone[0] != '\0' ? zone : "not set: UTC");
+}
+
+// Where the list of files begins: the file that was chosen last, else the
+// first folder of ROMs that is there. False: there is none of those.
+static bool start_path(char* path, size_t size) {
+    struct stat st;
+    if (settings.game[0] != '\0' && stat(settings.game, &st) == 0) {
+        snprintf(path, size, "%s", settings.game);
+        return true;
+    }
+    for (int i = 0; i < ROM_DIRS; i++) {
+        if (stat(rom_dirs[i], &st) == 0 && S_ISDIR(st.st_mode)) {
+            snprintf(path, size, "%s", rom_dirs[i]);
+            return true;
+        }
+    }
+    snprintf(path, size, "%s", SD_ROOT);
+    return false;
 }
 
 void app_main(void) {
@@ -1327,6 +1619,7 @@ void app_main(void) {
     if (have_card) {
         mkdir(DATA_DIR, 0777);
         mkdir(SAVE_DIR, 0777);
+        mkdir(GAMES_DIR, 0777);
         tpk_sdlog_start(DATA_DIR "/log.txt", DATA_DIR "/log.old.txt");
     }
     esp_log_level_set("BADGE_HID_HOST", ESP_LOG_WARN);
@@ -1354,8 +1647,6 @@ void app_main(void) {
         settings_found = settings_load(&settings, SETTINGS);
         read_autorun();
     }
-    input_two_players(settings.two_players);
-
     tpk_heartbeat_watch_stack(xTaskGetCurrentTaskHandle());
     tpk_heartbeat_set_extra(beat_extra);
     tpk_heartbeat_start(5);
@@ -1371,6 +1662,8 @@ void app_main(void) {
     }
 
     bsp_input_get_queue(&input_queue);
+    raise_key_tasks();
+    set_clock();
 
     // Pictures
     for (int i = 0; i < 3; i++) {
@@ -1378,17 +1671,20 @@ void app_main(void) {
     }
     for (int i = 0; i < 2; i++) {
         menu_pics[i] = tpk_display_alloc_buffer(MENU_W, MENU_H);
+        page_pics[i] = tpk_display_alloc_buffer(TPK_MENU_W, TPK_MENU_H);
     }
     if (game_pics[0] == NULL || game_pics[1] == NULL || game_pics[2] == NULL || menu_pics[0] == NULL ||
-        menu_pics[1] == NULL) {
+        menu_pics[1] == NULL || page_pics[0] == NULL || page_pics[1] == NULL) {
         ESP_LOGE(TAG, "No memory for the pictures");
         leave();
     }
+    gamemenu_keys(true, &menu_config.keys, &menu_config.key_count);
+    tpk_menu_init(&menu_config);
     if (tpk_display_init(MENU_W, MENU_H) != ESP_OK) {
         ESP_LOGE(TAG, "The display did not start");
         leave();
     }
-    show_message("Starting", "");
+    show_message("Starting");
 
     // Sound: start before the first frame, measure, then run the chips at
     // that rate. From here the ring has silence whenever no game runs.
@@ -1409,13 +1705,8 @@ void app_main(void) {
     }
 
     if (!have_card) {
-        wait_message("There is no SD card.\n\n"
-                     "The games are read from the card.\n"
-                     "Put your own ROM files in:\n\n"
-                     "/roms/megadrive   Mega Drive, Genesis\n"
-                     "/roms/sms         Master System\n"
-                     "/roms/gg          Game Gear",
-                     "Press a key to return to the launcher");
+        ESP_LOGW(TAG, "There is no SD card");
+        gamemenu_no_card();
         leave();
     }
     save_settings();  // a test's set line
@@ -1438,7 +1729,13 @@ void app_main(void) {
 
     if (autorun) {
         for (int i = 0; i < job_count; i++) {
-            if (run_game(jobs[i].path, &jobs[i], i + 1) == GAME_TO_LAUNCHER) {
+            if (jobs[i].many > 0) {
+                make_many(jobs[i].many);
+            }
+            // A job is a game from its beginning; one with a script goes on
+            // where the game was left, as a player's does
+            if (run_game(jobs[i].path, sizeof(jobs[i].path), &jobs[i], i + 1, jobs[i].keys[0] == '\0') ==
+                GAME_TO_LAUNCHER) {
                 break;
             }
         }
@@ -1446,58 +1743,37 @@ void app_main(void) {
         leave();
     }
 
-    rom_t* roms = heap_caps_calloc(MAX_ROMS, sizeof(rom_t), MALLOC_CAP_SPIRAM);
-    if (roms == NULL) {
-        ESP_LOGE(TAG, "No memory for the list");
-        leave();
+    // The list of files, a game, and the list again when the game did not
+    // load. The player leaves by the menu's last row.
+    static char path[SETTINGS_PATH_LEN];
+    if (!start_path(path, sizeof(path))) {
+        ESP_LOGW(TAG, "No folder with ROMs");
+        gamemenu_no_games();
     }
-    const int count = find_roms(roms);
-    ESP_LOGI(TAG, "%d ROM(s)", count);
-    if (count == 0) {
-        wait_message("No games found on the SD card.\n\n"
-                     "Put your own ROM files in these folders:\n\n"
-                     "/roms/megadrive   .md .bin .gen .smd\n"
-                     "/roms/sms         .sms .sg\n"
-                     "/roms/gg          .gg\n\n"
-                     "A .zip with one ROM in it works too.\n\n"
-                     "Also read: /roms/genesis, /roms/md,\n"
-                     "/roms/mastersystem and /roms/gamegear.\n\n"
-                     "The emulator comes without games.",
-                     "Press a key to return to the launcher");
-        leave();
-    }
-
-    int  selected = 0;
-    bool redraw   = true;
+    gamemenu_host_t host = {
+        .all       = &settings,
+        .own       = &game.own,
+        .path      = path,
+        .path_size = sizeof(path),
+        .types     = ROM_TYPES,
+        .changed   = menu_changed,
+    };
+    int result = GAME_TO_LIST;
     for (;;) {
-        if (redraw) {
-            draw_list(roms, count, selected);
-            redraw = false;
-        }
-        const uint32_t ev = pump_input();
-        if (ev & (EV_LAUNCHER | EV_ESC)) {
-            leave();
-        }
-        int move = 0;
-        if (ev & EV_UP) move -= 1;
-        if (ev & EV_DOWN) move += 1;
-        if (ev & EV_LEFT) move -= LIST_ROWS;
-        if (ev & EV_RIGHT) move += LIST_ROWS;
-        if (move != 0) {
-            selected += move;
-            if (selected < 0) selected = 0;
-            if (selected > count - 1) selected = count - 1;
-            redraw = true;
-        }
-        if (ev & EV_ENTER) {
-            char path[64 + NAME_LEN];
-            snprintf(path, sizeof(path), "%s/%s", rom_dirs[roms[selected].dir].dir, roms[selected].name);
-            if (run_game(path, NULL, 0) == GAME_TO_LAUNCHER) {
+        if (result == GAME_TO_LIST) {
+            const gamemenu_did_t did = gamemenu_start(&host);
+            save_settings();
+            if (did == GAMEMENU_LEAVE) {
                 leave();
             }
-            pump_input();  // the Esc that left the game is not for the list
-            redraw = true;
         }
-        vTaskDelay(pdMS_TO_TICKS(20));
+        if (strcmp(settings.game, path) != 0 && strlen(path) < sizeof(settings.game)) {
+            strcpy(settings.game, path);  // the list begins here the next time
+            settings_dirty = true;
+        }
+        result = run_game(path, sizeof(path), NULL, 0, result == GAME_RESTART);
+        if (result == GAME_TO_LAUNCHER) {
+            leave();
+        }
     }
 }

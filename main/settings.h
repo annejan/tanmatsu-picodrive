@@ -10,19 +10,37 @@
 enum { PICTURE_WHOLE, PICTURE_FIT, PICTURE_TV, PICTURE_MODES };
 enum { REGION_AUTO, REGION_US, REGION_EU, REGION_JP, REGION_MODES };
 
+#define SETTINGS_PATH_LEN 256
+#define SLOTS             4
+
 typedef struct {
-    int  picture;      // PICTURE_*
-    int  volume;       // 0-100
+    int  picture;  // PICTURE_*
+    int  volume;   // 0-100
+    bool fast;     // the fast renderer (Mega Drive)
+    // What a game starts with that has no choices of its own yet
+    // (game_settings_t). Version 0.1 had these three for all games.
     int  region;       // REGION_*
     bool six_buttons;  // Mega Drive pad with six buttons
     bool two_players;  // the pad is player 1, the keys are player 2
-    bool fast;         // the fast renderer (Mega Drive)
+    char game[SETTINGS_PATH_LEN];  // the file that was chosen last, "" for none
 } settings_t;
 
 void settings_defaults(settings_t* s);
 // Defaults for what the file does not say. False when there is no file.
 bool settings_load(settings_t* s, const char* path);
 bool settings_save(const settings_t* s, const char* path);
+
+// One game's own choices, in a file beside its saves.
+typedef struct {
+    int  region;       // REGION_*
+    bool six_buttons;
+    bool two_players;
+    int  slot;  // 1 to SLOTS: the one that Save, Load, F2 and F3 use
+} game_settings_t;
+
+// What `s` says for what the file does not say. False when there is no file.
+bool game_settings_load(game_settings_t* g, const settings_t* s, const char* path);
+bool game_settings_save(const game_settings_t* g, const char* path);
 
 // The machine for one game: the player's choice, and where that is "as the
 // game asks", Europe (50 Hz) for a file whose name says so: "(PAL)", "[PAL]",

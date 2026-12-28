@@ -60,7 +60,7 @@ static void test_keys(void) {
         {BSP_INPUT_SCANCODE_ENTER, PD_START},            {BSP_INPUT_SCANCODE_TAB, PD_MODE},
     };
     for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
-        CHECK(key(keys[i].code, true) & EV_ANY_KEY);
+        CHECK(key(keys[i].code, true) == 0);  // a key of the pad is no event
         CHECK(input_pad(0) == keys[i].bit);
         CHECK(input_pad(1) == 0);
         key(keys[i].code, false);
@@ -83,24 +83,24 @@ static void test_keys(void) {
     CHECK(input_pad(0) == PD_B);
     nav(BSP_INPUT_NAVIGATION_KEY_SPACE_L, false);
     CHECK(input_pad(0) == 0);
-    // Menu events come once, on the press
+    // The app's own keys come once, on the press
     CHECK(nav(BSP_INPUT_NAVIGATION_KEY_ESC, true) == EV_ESC);
     CHECK(nav(BSP_INPUT_NAVIGATION_KEY_ESC, false) == 0);
-    CHECK(nav(BSP_INPUT_NAVIGATION_KEY_RETURN, true) == EV_ENTER);
-    CHECK(nav(BSP_INPUT_NAVIGATION_KEY_RETURN, false) == 0);
+    CHECK(nav(BSP_INPUT_NAVIGATION_KEY_RETURN, true) == 0);  // the menu's, and the menu reads the keys itself
+    CHECK(nav(BSP_INPUT_NAVIGATION_KEY_DOWN, true) == 0);
     CHECK(nav(BSP_INPUT_NAVIGATION_KEY_F2, true) == EV_F2);
+    CHECK(nav(BSP_INPUT_NAVIGATION_KEY_F2, false) == 0);
     CHECK(nav(BSP_INPUT_NAVIGATION_KEY_F3, true) == EV_F3);
     CHECK(nav(BSP_INPUT_NAVIGATION_KEY_F4, true) == EV_F4);
     CHECK(nav(BSP_INPUT_NAVIGATION_KEY_VOLUME_UP, true) == EV_VOL_UP);
     CHECK(nav(BSP_INPUT_NAVIGATION_KEY_VOLUME_DOWN, true) == EV_VOL_DOWN);
-    CHECK(key(BSP_INPUT_SCANCODE_F1, true) & EV_F1);
-    CHECK(input_f1_down());
-    key(BSP_INPUT_SCANCODE_F1, false);
-    CHECK(!input_f1_down());
+    // The power button: the menu, on the press only
     bsp_input_event_t power = {.type = INPUT_EVENT_TYPE_ACTION};
     power.args_action.type  = BSP_INPUT_ACTION_TYPE_POWER_BUTTON;
     power.args_action.state = true;
-    CHECK(input_event(&power) == EV_LAUNCHER);
+    CHECK(input_event(&power) == EV_POWER);
+    power.args_action.state = false;
+    CHECK(input_event(&power) == 0);
 }
 
 static void test_pad(void) {
@@ -111,11 +111,11 @@ static void test_pad(void) {
     CHECK(input_pad_connected());
     // Each button by its place
     r.buttons.x = 1;
-    CHECK(input_gamepad(true, &r) == (EV_BACK | EV_ANY_KEY));
+    CHECK(input_gamepad(true, &r) == 0);
     CHECK(input_pad(0) == PD_A);
     r.buttons.x = 0;
     r.buttons.a = 1;
-    CHECK(input_gamepad(true, &r) == (EV_ENTER | EV_ANY_KEY));
+    CHECK(input_gamepad(true, &r) == 0);
     CHECK(input_pad(0) == PD_B);
     r.buttons.a = 0;
     r.buttons.b = 1;
@@ -130,11 +130,12 @@ static void test_pad(void) {
     r = neutral();
     // The d-pad and the stick
     r.buttons.up = 1;
-    CHECK(input_gamepad(true, &r) == (EV_UP | EV_ANY_KEY));
+    CHECK(input_gamepad(true, &r) == 0);
+    CHECK(input_pad(0) == PD_UP);
     r    = neutral();
     r.lx = 255;
     r.ly = 255;
-    CHECK(input_gamepad(true, &r) == (EV_DOWN | EV_RIGHT | EV_ANY_KEY));
+    CHECK(input_gamepad(true, &r) == 0);
     CHECK(input_pad(0) == (PD_DOWN | PD_RIGHT));
     r.lx = 150;  // inside the dead zone
     r.ly = 110;
@@ -143,13 +144,20 @@ static void test_pad(void) {
     // A report that is not the pad's own keeps what was down
     r                = neutral();
     r.buttons.start  = 1;
-    CHECK(input_gamepad(true, &r) == (EV_ENTER | EV_ANY_KEY));
+    CHECK(input_gamepad(true, &r) == 0);
     CHECK(input_gamepad(true, NULL) == 0);
     CHECK(input_pad(0) == PD_START);
     // Mode and Start together: the menu, and the game does not see them
     r.buttons.select = 1;
-    CHECK(input_gamepad(true, &r) & EV_MENU);
-    CHECK(!(input_gamepad(true, &r) & EV_MENU));  // once
+    CHECK(input_gamepad(true, &r) == EV_MENU);
+    CHECK(input_gamepad(true, &r) == 0);  // once
+    CHECK(input_pad(0) == 0);
+    // The menu opens, and the machine lets go of every key. Home is still
+    // down when the menu closes: the first look after it is not a new press
+    // for the menu, and the game sees nothing until the buttons come up.
+    input_reset();
+    CHECK(input_gamepad(true, &r) == EV_MENU);  // main.c throws this first look away
+    CHECK(input_gamepad(true, &r) == 0);
     CHECK(input_pad(0) == 0);
     r = neutral();
     input_gamepad(true, &r);
@@ -180,29 +188,6 @@ static void test_two_players(void) {
     CHECK(input_pad(0) == (PD_B | PD_C));
     CHECK(input_pad(1) == 0);
     key(BSP_INPUT_SCANCODE_S, false);
-}
-
-static void test_repeat(void) {
-    input_reset();
-    input_gamepad(false, NULL);
-    CHECK(input_repeat(1000) == 0);
-    CHECK(nav(BSP_INPUT_NAVIGATION_KEY_DOWN, true) == EV_DOWN);
-    CHECK(input_repeat(1010) == 0);
-    CHECK(input_repeat(1300) == 0);
-    CHECK(input_repeat(1420) == EV_DOWN);
-    CHECK(input_repeat(1440) == 0);
-    CHECK(input_repeat(1500) == EV_DOWN);
-    nav(BSP_INPUT_NAVIGATION_KEY_DOWN, false);
-    CHECK(input_repeat(1600) == 0);
-    CHECK(input_repeat(2500) == 0);
-    // The pad's d-pad repeats too, across the clock's wrap
-    gamepad_report_t r = neutral();
-    r.buttons.up       = 1;
-    input_gamepad(true, &r);
-    CHECK(input_repeat(0xFFFFFF00u) == 0);
-    CHECK(input_repeat(0xFFFFFF00u + 300) == 0);
-    CHECK(input_repeat(0xFFFFFF00u + 410) == EV_UP);
-    input_gamepad(false, NULL);
 }
 
 static void test_files(const char* dir) {
@@ -263,13 +248,60 @@ static void test_files(const char* dir) {
     CHECK(settings_region_for_file(REGION_JP, "Lambo (PAL).sms") == REGION_JP);
     CHECK(!settings_load(&s, path));
     CHECK(s.picture == PICTURE_WHOLE && s.volume == 60 && s.region == REGION_AUTO && s.six_buttons && !s.two_players &&
-          !s.fast);
+          !s.fast && s.game[0] == '\0');
     s = (settings_t){.picture = PICTURE_TV, .volume = 35, .region = REGION_EU, .six_buttons = false,
-                     .two_players = true, .fast = true};
+                     .two_players = true, .fast = true, .game = "/sd/roms/megadrive/A game = (Europe).md"};
     CHECK(settings_save(&s, path));
     CHECK(settings_load(&t, path));
     CHECK(t.picture == PICTURE_TV && t.volume == 35 && t.region == REGION_EU && !t.six_buttons && t.two_players &&
-          t.fast);
+          t.fast && strcmp(t.game, s.game) == 0);
+    // The longest path that fits, and one that does not: that one is not kept
+    memset(s.game, 'x', sizeof(s.game) - 1);
+    s.game[0]                  = '/';
+    s.game[sizeof(s.game) - 1] = '\0';
+    CHECK(settings_save(&s, path));
+    CHECK(settings_load(&t, path) && strcmp(t.game, s.game) == 0 && t.fast);
+    f = fopen(path, "wb");
+    fprintf(f, "volume=20\ngame=%s%s\nfast=1\n", s.game, "y");
+    fclose(f);
+    CHECK(settings_load(&t, path) && t.game[0] == '\0' && t.volume == 20 && t.fast);
+
+    // A game's own choices: without a file, what the settings have for all
+    // games; every value back after a save; a slot out of range is slot 1
+    snprintf(path, sizeof(path), "%s/A game.md.txt", dir);
+    remove(path);
+    game_settings_t g, h;
+    s = (settings_t){.region = REGION_JP, .six_buttons = true, .two_players = true};
+    CHECK(!game_settings_load(&g, &s, path));
+    CHECK(g.region == REGION_JP && g.six_buttons && g.two_players && g.slot == 1);
+    g = (game_settings_t){.region = REGION_EU, .six_buttons = false, .two_players = false, .slot = 4};
+    CHECK(game_settings_save(&g, path));
+    CHECK(game_settings_load(&h, &s, path));
+    CHECK(h.region == REGION_EU && !h.six_buttons && !h.two_players && h.slot == 4);
+    f = fopen(path, "wb");
+    fputs("slot=9\nregion=7\nsix_buttons=0\n", f);
+    fclose(f);
+    CHECK(game_settings_load(&h, &s, path));
+    CHECK(h.region == REGION_JP && !h.six_buttons && h.two_players && h.slot == 1);
+
+    // When a file was written, also one whose write stopped before its last
+    // step; and a file taken away with what a write left
+    snprintf(path, sizeof(path), "%s/slot.state", dir);
+    snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+    snprintf(fresh, sizeof(fresh), "%s.new", path);
+    time_t when = 0;
+    safefile_remove(path);
+    CHECK(!safefile_when(path, &when));
+    CHECK(safefile_write(path, "state", 5));
+    CHECK(safefile_when(path, &when) && when > 1735689600);
+    rename(path, tmp);
+    when = 0;
+    CHECK(safefile_when(path, &when) && when > 1735689600);
+    f = fopen(fresh, "wb");
+    fclose(f);
+    safefile_remove(path);
+    CHECK(access(path, F_OK) != 0 && access(tmp, F_OK) != 0 && access(fresh, F_OK) != 0);
+    CHECK(!safefile_when(path, &when));
     // A file with values out of range and a name from another version
     f = fopen(path, "wb");
     fputs("picture=9\r\nvolume=250\nnewer_thing=3\nregion=2\ngarbage\n", f);
@@ -283,7 +315,6 @@ int main(int argc, char** argv) {
     test_keys();
     test_pad();
     test_two_players();
-    test_repeat();
     test_files(argv[1]);
     printf(failed == 0 ? "input, settings and files: ok\n" : "input, settings and files: %d FAILED\n", failed);
     return failed != 0;

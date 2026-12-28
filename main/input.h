@@ -13,26 +13,17 @@
 #include "badge_hid_drivers.h"
 #include "bsp/input.h"
 
-// What happened, for the list and the menus
+// What happened, apart from the pads: the keys that are the app's own. The
+// menu reads the keys, the pad and the mouse itself (the port kit's tpk_menu).
 enum {
-    EV_LAUNCHER = 1 << 0,   // power button
-    EV_ESC      = 1 << 1,   // Esc key
-    EV_UP       = 1 << 2,
-    EV_DOWN     = 1 << 3,
-    EV_LEFT     = 1 << 4,
-    EV_RIGHT    = 1 << 5,
-    EV_ENTER    = 1 << 6,   // Enter key; pad: Start, B, C
-    EV_F2       = 1 << 7,
-    EV_F3       = 1 << 8,
-    EV_F4       = 1 << 9,
-    EV_F5       = 1 << 10,
-    EV_F6       = 1 << 11,
-    EV_ANY_KEY  = 1 << 12,
-    EV_MENU     = 1 << 13,  // pad: the home button, or Mode held and then Start
-    EV_BACK     = 1 << 14,  // pad: A (the left button)
-    EV_VOL_UP   = 1 << 15,
-    EV_VOL_DOWN = 1 << 16,
-    EV_F1       = 1 << 17,
+    EV_POWER    = 1 << 0,  // the power button: the menu
+    EV_ESC      = 1 << 1,  // Esc: the menu
+    EV_MENU     = 1 << 2,  // pad: the home button, or Mode held and then Start
+    EV_F2       = 1 << 3,  // save
+    EV_F3       = 1 << 4,  // load
+    EV_F4       = 1 << 5,  // picture size
+    EV_VOL_UP   = 1 << 6,
+    EV_VOL_DOWN = 1 << 7,
 };
 
 // Forget every key and button that is down.
@@ -47,18 +38,13 @@ uint32_t input_event(const bsp_input_event_t* event);
 
 // The USB gamepad as it is now. `connected`: a pad is in; `report`: its
 // latest report, or NULL when it sent none that says where its buttons are
-// (the last one then stays). Returns EV_* bits for buttons that went down.
+// (the last one then stays). Returns EV_MENU when the menu's buttons went
+// down.
 uint32_t input_gamepad(bool connected, const gamepad_report_t* report);
-
-// A direction that is held, by key or by pad, comes again after 400 ms and
-// then every 80 ms. `now_ms`: any clock in milliseconds. Returns EV_UP,
-// EV_DOWN, EV_LEFT and EV_RIGHT bits.
-uint32_t input_repeat(uint32_t now_ms);
 
 // PD_* bits of player 0 or 1
 uint32_t input_pad(int player);
 
-bool input_f1_down(void);
 bool input_pad_connected(void);
 
 // Is a pad plugged in? The kit's "a device is connected" goes away when ANY

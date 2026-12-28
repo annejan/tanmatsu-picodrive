@@ -1,5 +1,29 @@
 # Changes
 
+## Not released: the menu (test build `test.picodrive`)
+
+- The menu is the port kit's `tpk_menu`, the one that all emulators get: by
+  the badge's keys, by a gamepad and by a mouse. It has the look of the
+  Commodore 64 app's menu, with gold for the Mega Drive.
+- In a list a direction that is held goes on and speeds up, Left and Right
+  turn a page, a letter jumps to the next name with it, and the list stands
+  where it was when you come back.
+- The power button opens the menu and closes it. It no longer leaves the
+  app: Leave is the menu's last row.
+- In a menu the pad's bottom button chooses and its right button goes back.
+  (Before: Start, B or C chose, and A went back.)
+- A game goes on where it was left. Restart, in Options, starts it from its
+  beginning.
+- Four slots for Save and Load, with the day and time of each. F2 and F3
+  use the slot that the menu shows. Slot 1 is the state of version 0.1.
+- Pad, Players and Region are kept for each game. A game without choices
+  of its own starts with what `settings.txt` had for all games.
+- The start is a list of files, at the game that was chosen last, with
+  folders: a ROM may be anywhere on the card.
+- The right mouse button opens the menu.
+- The keyboard task of the board support runs above the emulator now, so a
+  key and the power button arrive in a game that leaves a core no time.
+
 ## 0.1.1 (2026-12-26)
 
 - USB gamepad: with a second USB device beside the pad, such as a mouse,

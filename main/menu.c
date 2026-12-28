@@ -12,16 +12,6 @@ void menu_clear(uint16_t* pic) {
     memset(pic, 0, MENU_W * MENU_H * sizeof(uint16_t));
 }
 
-void menu_bar(uint16_t* pic, int row, uint16_t colour) {
-    if (row < 0 || row >= MENU_ROWS) {
-        return;
-    }
-    uint16_t* p = pic + row * 8 * MENU_W;
-    for (int i = 0; i < 8 * MENU_W; i++) {
-        p[i] = colour;
-    }
-}
-
 void menu_text(uint16_t* pic, int col, int row, uint16_t colour, const char* text) {
     int x = col;
     for (const char* c = text; *c != '\0'; c++) {

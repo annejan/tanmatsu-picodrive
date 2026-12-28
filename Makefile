@@ -9,6 +9,17 @@
 DEVICE ?= tanmatsu
 PORT ?= /dev/ttyACM0
 
+# TEST=1: a test build that stands beside the released app on a badge: its
+# own slug and title, its own folder on the card (/sd/picodrive-test, see
+# main/main.c) and a build folder of its own. It has no metadata of its own:
+# put it on with "appfs upload", not with "make install".
+TEST ?= 0
+ifeq ($(TEST), 1)
+APP_SLUG ?= test.picodrive
+APP_TITLE ?= PicoDrive menu test
+TESTING := -test
+endif
+
 # Application metadata
 APP_SLUG ?= com.annejan.picodrive
 APP_TITLE ?= PicoDrive
@@ -30,9 +41,9 @@ ifeq ($(MD), 0)
 SYSTEMS := -sms
 endif
 IDF_VERSION ?= v6.0.2
-BUILD ?= build/$(DEVICE)$(SYSTEMS)$(VARIANT)
+BUILD ?= build/$(DEVICE)$(SYSTEMS)$(TESTING)$(VARIANT)
 SDKCONFIG_DEFAULTS ?= sdkconfigs/general;sdkconfigs/$(DEVICE)$(VARIANT_SDKCONFIG)
-SDKCONFIG ?= sdkconfig_$(DEVICE)$(SYSTEMS)$(VARIANT)
+SDKCONFIG ?= sdkconfig_$(DEVICE)$(SYSTEMS)$(TESTING)$(VARIANT)
 
 # SDK: a .IDF_PATH file, then ./esp-idf, then an EIM install
 IDF_PATH ?= $(shell if [ -f .IDF_PATH ]; then cat .IDF_PATH; elif [ -d "`pwd`/esp-idf" ]; then echo "`pwd`/esp-idf"; else echo '$(HOME)/.espressif/$(IDF_VERSION)/esp-idf'; fi)
@@ -50,7 +61,7 @@ else
 $(error "This port runs on the Tanmatsu only: DEVICE=tanmatsu")
 endif
 
-IDF_PARAMS := -B $(BUILD) -DDEVICE=$(DEVICE) -DPD_RELEASE=$(RELEASE) -DPD_MD=$(MD) -DSDKCONFIG_DEFAULTS="$(SDKCONFIG_DEFAULTS)" -DSDKCONFIG=$(SDKCONFIG) -DIDF_TARGET=$(IDF_TARGET)
+IDF_PARAMS := -B $(BUILD) -DDEVICE=$(DEVICE) -DPD_RELEASE=$(RELEASE) -DPD_MD=$(MD) -DPD_TEST=$(TEST) -DSDKCONFIG_DEFAULTS="$(SDKCONFIG_DEFAULTS)" -DSDKCONFIG=$(SDKCONFIG) -DIDF_TARGET=$(IDF_TARGET)
 
 export IDF_PATH
 export IDF_TOOLS_PATH

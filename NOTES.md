@@ -150,6 +150,8 @@ What is in a binary of this app, and under what:
 | This port's files, the port kit, badge-bsp, hid-host | MIT (some kit files BSD-2-Clause, CC0-1.0) |
 | ESP-IDF, usb, usb_host_hid | Apache-2.0 (FreeRTOS MIT, newlib BSD) |
 | The font in `main/font8x8.h` | public domain |
+| From the menu on (branch `menu`): the letters of the menu, Saira Regular as pax-gfx has it (port kit, `tpk_menu_font.c`) | OFL-1.1 (Copyright 2020 The Saira Project Authors) with pax-gfx's MIT (Julian Scheffers). It may go with any software and may not be sold by itself; the notice and the licence go with every copy: both are in `LICENSE` |
+| From the menu on: the sign of the F1 key (port kit, `tpk_menu_icon.h`) | MIT, Copyright 2025 Nicolai Electronics (the launcher's `f1.png`) |
 
 What `COPYING` asks, in its words: "Redistributions may not be sold, nor may they be used in a commercial
 product or activity"; "Redistributions that are modified from the original source must include the complete
@@ -622,6 +624,87 @@ Warriors' "game over", Cheril Perils in play, Convolved, Kessler's "we've been w
   The pad fix was not tried on the badge (it needs a hand that unplugs a mouse).
 - Left: 0.1.1's build installed, no `autorun.txt`, BadgeLink mode, claim released. No other app touched.
 
+## The common menu (2026-12-28, on the PC; branch `menu`, nothing published)
+
+The owner's order: one menu for all emulators, built into PicoDrive first as a test version. The four
+choices: the pad's bottom button chooses; a game goes on where it was left; the power button always opens
+our menu; the menu is a shared part of the port kit. During the work the owner chose the look of the
+Commodore 64 app's menu over the design's pictures, and asked for a list that moves better than that
+app's.
+
+- **The kit**: `tpk_menu` on branch `menu` of tanmatsu-port-kit (worktree `~/Projects/tanmatsu-port-kit-menu`,
+  commits `9236e92`, `8bddb6a` and `833b136`, not pushed). This repository's `port-kit` submodule points at
+  `833b136`, which is on no remote yet: **the kit's branch must be pushed before this branch can be.**
+- **The touch**: the Mega Drive's gold `D6BC5A` and a mark of three buttons, from
+  `~/Projects/emulator-menu-design/v4/MACHINES.md`. The owner had not chosen between a colour for each
+  machine and the same blue for all: `GAMEMENU_TOUCH` in `main/gamemenu.h` is the one line (1 or 0). The
+  mark is `main/menu_mark.h`, written by the kit's `make_mark.py three menu_mark`. Contrast in the
+  panel's 16 bits on the chosen row: gold 8.59, the common blue 4.95; the red for errors is 4.99 on the
+  ground and 4.64 on the bars and never stands on a row (there it would be 4.12).
+- **The list's pace** is the Commodore 64 app's new one, which the owner tried by hand ("yes all 5"): a
+  held direction comes again after 350 ms, every 90 ms, from 1.2 s on every 35 ms; a page is the rows
+  less one; two rows of context.
+- **This app**: `main/gamemenu.c` has the rows and nothing of the hardware; `main/main.c` does the work
+  (`menu_slot()`, `menu_save()`, `menu_load()`, `menu_changed()`). The old list and the old menu are
+  gone, and with them the events they needed in `main/input.c` (directions, Enter, the repeat).
+- **Where a game goes on**: `<file name with its ending>.resume` beside the saves. It is written when the
+  menu opens, by the saver's task, beside the menu: the only way out of a game is through the menu, and
+  holding the power button cuts the power after its press has opened the menu. What F2 or F3 began just
+  before is waited for first. If the write fails, it is written when the game is left. A start reads it;
+  Restart removes it; a change of Region removes it at once, and that game starts from its beginning the
+  next time (the state is of the other machine).
+  PicoDrive's state does not hold the battery RAM (`pico/state.c` has no chunk for it), so going on
+  never puts an old battery save back.
+- **A game's own choices** are in `games/<file name with its ending>.txt`, not beside its saves: the
+  folder of the saves is named after the system, the system is known only after the load, and Region must
+  be known before it.
+- **The clock**: the day and time on a slot's row are the file's time. The app sets the system clock from
+  the badge's clock (`bsp_rtc_update_time()`) and the time zone from the launcher's NVS key
+  (`system`/`tz`). A file from before 2025 shows "saved" in place of a time. Not tried on the badge.
+- **The keyboard task** of the board support and the timer task go to priority 7 at the start
+  (`raise_key_tasks()`), with the log line "Keyboard task: raised".
+- **The test build**: `make build DEVICE=tanmatsu RELEASE=1 TEST=1` gives
+  `build/tanmatsu-test-release/application.bin`, 1,143,840 bytes (18 AppFS pages; 0.1.1 is 1,094,208),
+  slug `test.picodrive`, title "PicoDrive menu test", and everything it writes in **`/sd/picodrive-test`**
+  (saves in `/sd/picodrive-test/saves/megadrive`, `sms`, `gg`). It reads the same `/sd/roms`. The released
+  app, `/sd/picodrive` and its saves are not touched; the test build does not see those saves either.
+- **Tests on the PC** (one core, address and undefined-behaviour checks on):
+  - the kit's `components/tpk_menu/test/run.sh`: a small app with a console's rows by keys only, by pad
+    only and by mouse only, the rules, the colour and the mark, and a list of 500 names (61 rows in 3
+    seconds of a held key); 716 pictures, each one that was drawn in parts compared with the whole page
+    drawn anew. In that list (13 names a page) a step is 47,045
+    pixels, a step that moves the list 299,613, the whole page 409,079.
+  - `tools/host/test_menu.sh`: PicoDrive's own pages by keys only, by pad only and by mouse only: the
+    menu, Save and Load with their slots, a save that fails, an empty slot, every option, the keys of
+    both machines, Restart with its question, Other game, the start without a game, the three errors;
+    398 pictures. Faults put in on purpose: in the kit 7 of 7 at first, and an eighth showed a flag that
+    did nothing (removed); then 15 of 16 for the pace, the pages, the colour and the mark (not found:
+    nine folders deep, which no test walks); 10 of 10 here, after one blind spot was closed (Left on a
+    slot going right gave the same record, because the test's slots were symmetric).
+  - `tools/host/test_input.sh`: the keys, the pad, the settings with the last file, a game's own choices,
+    the file helpers.
+- **A review of the diff** by a second reader found five faults, all in where the game goes on, and all
+  are repaired: with F2 or F3 still on its way when the menu opened, nothing went to the card at the
+  opening; a battery save could be dropped behind one that was being written; after a change of Region
+  the state of the old machine stayed on the card until the game was left, and a power cut in between
+  made the next start read it; a load by F3 could land inside the menu without a word; "Game.md" and
+  "Game.zip" shared one place to go on from (the slots and the battery RAM still share theirs, as in
+  0.1). Not changed: a key that closes the menu and is still down is not down for the game until it is
+  pressed again (wanted: Enter is Start); a state file of another program that is larger than a state
+  is read cut off and then refused.
+- **A player by script** for the badge (`keys=` in `autorun.txt`, `player_task()`): keys and the power
+  button go into the board support's queue with its own `bsp_input_inject_event()`, so everything from
+  the queue on is the real path. Not the coprocessor that reads the real keys, and no gamepad or mouse:
+  those are USB reports, and nothing in the app can make one. `many=500` makes a folder of 500 empty
+  files (`/sd/picodrive-test/many`) for the list.
+- **The speed of a game** was not measured: that needs the badge. What the PC shows: the 63 objects of
+  the `picodrive` component are the same in every section and relocation in this build and in 0.1.1's
+  (97,246 lines of `objdump -s -r` after `objcopy -g`), and the two `sdkconfig` files differ only in the
+  kit's new option. The frame loop reads the mouse's buttons too and no longer asks for a repeat.
+- **Not done**: nothing on the badge. No real save or load of a slot, no real clock, no real USB pad or
+  mouse, no speed figure, no picture of the panel. AppFS had 3 pages free at the last look and the test
+  build needs 18.
+
 ## What is in this folder
 
 - `SCOUT.md`: the verdict, the numbers, the risks, the first week.
@@ -898,3 +981,42 @@ Published; see "Released".
   without playing: two messages from the owner during a two-minute run settled what the microphone and a
   black camera picture could not. Source: NOTES.md, "A person's check". Badge: yes. Belongs: port-game,
   playtest (what a scripted run can and cannot prove).
+- A font of pax-gfx can go into a component that has no pax-gfx: draw every character once on the PC
+  with pax-gfx itself and keep the pixels as a table of 4 bits each. At the font's own size the result is
+  pax-gfx's to the pixel (0 of 307,200 differ in a page of rows); at a scaled size it differs at letter
+  edges only, because pax-gfx places scaled letters on parts of a pixel. Keep the advances in eighths of a
+  pixel: rounded per letter, a title came out 5 pixels short over 13 letters. On the PC pax-gfx reads
+  UTF-8 through a signed `char` and loses every character above 127: build it with `-funsigned-char`.
+  Source: tanmatsu-port-kit, branch `menu`, `components/tpk_menu/tools/make_font.c`. Badge: no. Belongs:
+  tanmatsu skill, pax-gfx (fonts).
+- A menu is tested on the PC through the badge's own structures by a script of what the player does and
+  a clock that moves only when the menu waits. Two rules make it strict: the menu waiting with the script
+  at its end fails, and steps left over when the menu returns fail. Then put faults in on purpose: one
+  of ten was not found, because the test's data was symmetric (slots 1 and 3 used, 2 and 4 empty, so Left
+  and Right gave the same record). Source: tanmatsu-port-kit `components/tpk_menu/test/script.h`;
+  `tools/host/test_menu.c`; NOTES.md, "The common menu". Badge: no. Belongs: port-game, tests on the PC.
+- To draw only what changed with two or three pictures that take turns, remember each picture by what is
+  in it (a sum per row, per bar), not "the last page": each picture is two steps behind. A build switch
+  that compares every picture drawn in parts with the whole page drawn anew makes the test prove it.
+  A step in a list is then 47,045 pixels against 409,079. Source: tanmatsu-port-kit
+  `components/tpk_menu/src/tpk_menu.c`, `show()`. Badge: no. Belongs: tanmatsu skill, display (menus).
+- "The game's speed did not change" can be half shown without the badge: the emulator's objects are the
+  same in both builds. Compare `objdump -s -r` of each object after `objcopy -g` (the debug sections hold
+  the build folder's name). `objcopy -O binary` of an object that is not linked is no comparison: its
+  sections all sit at address 0 and overlay each other (204 KB compared of 619 KB). The same code is not
+  the same timing: the figure still comes from the badge. Source: NOTES.md, "The common menu". Badge: no.
+  Belongs: port-game, measuring.
+- An emulator's per-game settings cannot live in a folder named after the system when one of them must be
+  known before the ROM is loaded (the region) and the system is known only after it. Name the file after
+  the ROM's file name with its ending. Source: `main/main.c`, `run_game()`. Badge: no. Belongs:
+  choosing.md, emulators.
+- With the power button as the menu key, write the battery RAM and the state to go on from at the press,
+  beside the menu, and not when the game is left: a long press cuts the power after the menu has opened.
+  First read whether the core's state holds the battery RAM (PicoDrive's does not); if it does, going on
+  from an old state puts an old save back. Source: `main/main.c`, `run_game()`; the design's "For who
+  builds it". Badge: no, not tried. Belongs: port-game, saves.
+- The look of a GPL app can go into an MIT component as numbers (colours, heights, margins), written
+  anew; its font and icons need their own check. Here: Saira is OFL-1.1 with no reserved name, pax-gfx's
+  copy says nothing of it, and the launcher's key icons are MIT. The OFL notice then goes into every
+  app's licence file. Source: tanmatsu-port-kit README, "Where each file comes from"; `LICENSE`. Badge:
+  no. Belongs: tanmatsu skill, licences.

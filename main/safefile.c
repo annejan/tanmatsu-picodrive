@@ -5,6 +5,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #define PATH_MAX_LEN 300
@@ -59,4 +60,21 @@ long safefile_read(const char* path, void* data, size_t size) {
     const size_t got = fread(data, 1, size, f);
     fclose(f);
     return (long)got;
+}
+
+void safefile_remove(const char* path) {
+    char name[PATH_MAX_LEN];
+    remove(path);
+    if (tmp_name(name, path)) remove(name);
+    if (new_name(name, path)) remove(name);
+}
+
+bool safefile_when(const char* path, time_t* when) {
+    struct stat st;
+    char        tmp[PATH_MAX_LEN];
+    if (stat(path, &st) != 0 && (!tmp_name(tmp, path) || stat(tmp, &st) != 0)) {
+        return false;
+    }
+    *when = st.st_mtime;
+    return true;
 }

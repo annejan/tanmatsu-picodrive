@@ -12,7 +12,7 @@
     "64x64": "icon64.png"
   },
   "author": "notaz, irixxxx and the PicoDrive authors (PicoDrive), Stephane Dallongeville (FAME/C, CZ80), Jarek Burczynski and Tatsuyuki Satoh (YM2612) - Tanmatsu port by Anne Jan Brouwer",
-  "license_type": "LicenseRef-PicoDrive AND MIT AND Zlib AND BSD-2-Clause AND Apache-2.0 AND CC0-1.0 AND (Unlicense OR CC0-1.0)",
+  "license_type": "LicenseRef-PicoDrive AND MIT AND Zlib AND BSD-2-Clause AND Apache-2.0 AND CC0-1.0 AND OFL-1.1 AND (Unlicense OR CC0-1.0)",
   "license_file": "LICENSE",
   "application": [
     {

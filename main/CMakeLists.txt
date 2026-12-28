@@ -3,6 +3,7 @@
 idf_component_register(
 	SRCS
 		"main.c"
+		"gamemenu.c"
 		"input.c"
 		"menu.c"
 		"safefile.c"
@@ -21,6 +22,7 @@ idf_component_register(
 		tpk_crashlog
 		tpk_profiler
 		tpk_heartbeat
+		tpk_menu
 		picodrive
 	INCLUDE_DIRS
 		"."
@@ -28,4 +30,8 @@ idf_component_register(
 
 if(PD_RELEASE)
 	target_compile_definitions(${COMPONENT_LIB} PRIVATE PD_RELEASE=1)
+endif()
+# A test build beside the released app: its own folder on the card
+if(PD_TEST)
+	target_compile_definitions(${COMPONENT_LIB} PRIVATE PD_TEST=1)
 endif()

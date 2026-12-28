@@ -11,6 +11,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <time.h>
 
 // True when `path` now holds the `size` bytes.
 bool safefile_write(const char* path, const void* data, size_t size);
@@ -19,3 +20,9 @@ bool safefile_write(const char* path, const void* data, size_t size);
 // `path` is not there, which it then becomes). Returns the bytes read, or
 // -1 when there is no file.
 long safefile_read(const char* path, void* data, size_t size);
+
+// Removes `path`, and what a write of it that did not finish left behind.
+void safefile_remove(const char* path);
+
+// When `path` (or a finished "<path>.tmp") was written. False: there is none.
+bool safefile_when(const char* path, time_t* when);
