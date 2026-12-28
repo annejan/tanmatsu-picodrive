@@ -35,6 +35,9 @@ What the emulator writes is in `/picodrive`:
 | `settings.txt` | volume, picture, drawing, the game that was chosen last |
 | `log.txt` | the log |
 
+The saves of version 0.1 stay as they are: its battery RAM files, and its
+one state of a game, which is slot 1 now.
+
 **A game goes on where you left it.** When the menu opens, the whole machine
 goes to the card, beside the menu, and the next start of that game reads it
 back. *Restart*, in Options, starts the game from its beginning.
@@ -141,6 +144,12 @@ Needs ESP-IDF v6.0.2 (its path in `.IDF_PATH`).
   (`main/gamemenu.c` with the port kit's `tpk_menu`), every page played by
   the keys only, by a gamepad only and by a mouse only, through the board
   support's own events and the kit's own gamepad report.
+- `tools/host/test_compat.sh [tag] [more ROMs]`: do the files of a released
+  version still load? It builds the save and settings code of the tag
+  (default `v0.1.1`) and of this tree. The old program writes a state, the
+  battery RAM and `settings.txt` for our own test ROMs, and this tree's
+  reads them. It does not cover `main/main.c`, which makes the files'
+  names.
 - `tools/host/build.sh` builds the same core and glue for the PC:
   `build/host/pd_host rom frames shot.ppm` runs a ROM without a window and
   writes a picture.

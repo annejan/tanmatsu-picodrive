@@ -1,6 +1,10 @@
 # Changes
 
-## Not released: the menu (test build `test.picodrive`)
+## 0.2.0 (prepared 2026-12-28, not released)
+
+A new menu, and a game goes on where it was left. The battery saves, the
+state and `settings.txt` of 0.1.1 are read as they are: its one state is
+slot 1 of the four.
 
 - The menu is the port kit's `tpk_menu`, the one that all emulators get: by
   the badge's keys, by a gamepad and by a mouse. It has the look of the
@@ -23,6 +27,34 @@
 - The right mouse button opens the menu.
 - The keyboard task of the board support runs above the emulator now, so a
   key and the power button arrive in a game that leaves a core no time.
+- For those who build the app: `make build DEVICE=tanmatsu RELEASE=1
+  TEST=1` makes a test build that stands beside the released app
+  (`test.picodrive`, with its files in `/picodrive-test`), and `make build`
+  checks that the bootloader will map all of the app
+  (`tools/check-page-tail.py`).
+
+Tested:
+
+- By hand on the badge, by the owner on 2026-12-28: a test build of this
+  menu ("looks great", "works great too").
+- By script on the badge, with nobody there, in test builds: the power
+  button opens and closes the menu; every page; Save and Load in a slot,
+  F2 and F3; a Mega Drive demo and a Game Gear game go on where they were
+  left; a list of 502 files (held keys, pages, a letter, Home and End). Six
+  games ran with the menu closed as fast as with the code of 0.1.1: five
+  within 0.1 ms a frame, one 0.4 ms faster.
+- On the PC: every page of the menu by the keys alone, by a gamepad alone
+  and by a mouse alone (`tools/host/test_menu.sh`). States, battery RAM
+  and settings written by the code of 0.1.1 are read by this version, and
+  0.1.1 reads this version's settings (`tools/host/test_compat.sh`).
+
+Not tested:
+
+- A gamepad and a mouse in the menu by script on the badge: a script
+  cannot make their reports.
+- This version under its own name on a badge. Every run there was a test
+  build with its own folder, so no save that 0.1.1 wrote on a card has been
+  read by this version on a badge.
 
 ## 0.1.1 (2026-12-26)
 

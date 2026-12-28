@@ -1064,6 +1064,56 @@ The build of `45e7ece` with `LEAVE=20` (2,174,624 bytes, 34 pages, crc32 on AppF
   compared), nothing new in `/sd/amiga-test` (a release build writes no log), `test.amiga` out of
   AppFS, 56 pages free, the other four apps untouched. Released at 11:39:38.
 
+## 0.2.0, prepared (2026-12-28; nothing published: no push, no tag, no store request)
+
+The coordinator's order after the owner tried both new menus by hand: prepare the next version of
+each app from its branch `menu`. Mega Drive (the test build of `579419e`): "Oewww yes that looks
+great !!! works great too !!".
+
+- **Prepared here**: version 0.2.0 and revision 3 in `metadata/metadata.json`, `APP_REVISION` 3 in
+  the `Makefile`, the entry of 0.2.0 in `CHANGELOG.md` with what was tested, two additions to the
+  README. The store's folder `~/Projects/tanmatsu-picodrive-store` has the entry for the app
+  repository, `release-notes-0.2.0.md`, `pull-request-0.2.0.md` and `build-info-0.2.0.txt` with the
+  size and the checksum of the local release build.
+- **The branch**: `menu` holds all of `main` (`8e1af2e`, the release of 0.1.1) and is not behind
+  it, so nothing was merged. `main` can take it as it is. No commit and no file of it holds a path
+  of the owner's home or the name of the BIOS folder (the tree and every commit's text searched).
+- **The port kit**: the submodule is at `eadac4b`, the kit's branch `menu` with the kit's master
+  (`01adb95`, `tpk_raster`) merged in. The kit's checks pass on it: the menu's test (749 pictures),
+  the rasteriser's host test and `reuse lint`. This app does not use `tpk_raster`. **That commit is
+  on no remote.** GitHub cannot build this app before the kit's commit is there, on any branch: the
+  kit first, then this repository. `tpk_menu` goes to the kit's master only with the owner's word.
+- **The page check**: `make build` runs `tools/check-page-tail.py` on each binary (the Amiga's
+  release build hung at the bootloader: see "Why the launcher did not come back"). No build of this
+  app has ended in the bad 0x20 bytes. Run it on the binary that GitHub builds too: its size is not
+  the local one's.
+- **The files of 0.1.1 on the PC** (`tools/host/test_compat.sh v0.1.1`, new): the settings and
+  save-file code and the core's glue of the tag are built from git beside this tree's. The old
+  program writes as the app does; this tree's program reads as the app does.
+  - States: eight ROMs (our three test ROMs, Miniplanets, Overdrive, Overdrive 2, the 240p Test
+    Suite, the SMS Test Suite). Each state of 0.1.1 (141,191 bytes on the Mega Drive, 141,204 for
+    Overdrive 2, 74,696 on the Master System and the Game Gear) loads, and 120 frames later the
+    picture is the one that 0.1.1 has after its own save. For Miniplanets, Overdrive, Overdrive 2
+    and the SMS Test Suite that picture is not the one of a fresh start; the other four stand
+    still, so for them the test shows only that the state is taken.
+  - Battery RAM: our two counting ROMs (Mega Drive, Master System). 0.1.1 starts twice, this
+    version once: the count in the file goes 1, 2, 3.
+  - `settings.txt`: 180 files, every value that 0.1.1 can write. Each is read as written, the
+    game's name is empty, and a game without a file of its own takes the region, the pad and the
+    players from it. 0.1.1 reads a file of this version too (it passes over `game=`).
+- **Not tested, and why**:
+  - `main/main.c` makes the names of the files (`<name>.srm`, `<name>.state` in
+    `saves/megadrive`, `sms` or `gg`). It builds only for the badge. Read: the lines are the same
+    as 0.1.1's but for where the folder's name is kept.
+  - No file from a card. Every run on the badge was a test build with the folder
+    `/sd/picodrive-test`; nothing of `/sd/picodrive` was read or written (the order of the night).
+    The first start of 0.2.0 under its own name is the first time this code reads what 0.1.1 left
+    on a card.
+  - A gamepad and a mouse in the menu on the badge by script. Whether the owner's try by hand was
+    with the keys alone and with a pad alone is not written down here.
+- **The colour**: gold with the mark of three buttons, as it was tried. The one line is
+  `#define GAMEMENU_TOUCH 1` in `main/gamemenu.h`: 0 is the common blue with no mark.
+
 ## Lessons for the skill
 
 - A demo is a better emulator test than a game, and needs a better reference than a game does: two
@@ -1478,3 +1528,18 @@ The build of `45e7ece` with `LEAVE=20` (2,174,624 bytes, 34 pages, crc32 on AppF
   line in the debug build). Ten minutes, and it turns "the release build may leave differently" into
   a fact. Source: `~/Projects/emulator-menu-design/badge-2026-12-28-slot4/samecode.py` and
   `callgraph.py`. Badge: no. Belongs: port-game, diagnostics (release against debug).
+- Before an update, test the old version's files with the old version's code. `git archive <tag>`
+  gives the save and settings sources of the release; build one small program twice, with those
+  and with the tree's, let the old one write as the app does and the new one read as the app does.
+  Here it reads states, battery RAM and 180 settings files of 0.1.1; the other way
+  round it shows that the old version reads the new settings file. Say what it leaves out: here
+  the file names, which `main.c` makes. Source: `tools/host/test_compat.sh`, `test_compat.c`;
+  tanmatsu-amiga branch `menu`, `hosttest/compattest.sh` (settings only: the state file's head is
+  read by code that builds only for the badge, so the script prints which of those lines changed
+  since the tag). Badge: no. Belongs: port-game, `release.md` (an update: the old version's files).
+- A test build with a folder of its own proves the menu, not the update. It never reads what the
+  released version left on the card, so the first start under the real name is the first test of
+  that. Plan one start of the real release build on a card with old saves before the store
+  request, or say plainly that it was not done. Source: this file, "0.2.0, prepared". Badge: no
+  (the gap was seen while writing the release notes). Belongs: port-game, `release.md` (updates)
+  and the test build pattern (`TEST=1`).
