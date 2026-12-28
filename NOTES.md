@@ -862,7 +862,7 @@ One claim of 25 minutes, folders `/sd/picodrive-test` and `/sd/amiga-test` only.
   the two logs and `figures.txt`; my 13 pictures and the state of slot 2 are deleted. No script on the
   card.
 
-### After the slot (2026-12-28, 03:20 to 03:45, PC only; nothing of this has run on a badge)
+### After the slot (2026-12-28, 03:18 to 03:30, PC only; nothing of this has run on a badge)
 
 - **The Amiga app takes the badge's time zone** (`73c9e8e` on the Amiga's branch `menu`). The launcher
   keeps it in NVS, namespace `system`, key `tz`, as a POSIX string with the summer time rule; the app
