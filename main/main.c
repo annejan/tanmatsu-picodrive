@@ -929,7 +929,7 @@ typedef struct {
     int  skip;  // -1: by the sound ring
     int  region;
     bool fit, tv, six, parts, fm0, fast, state, menu;
-    char keys[240];  // a player by script (player_task())
+    char keys[700];  // a player by script (player_task())
     int  many;       // make this many files for the list first
     int  pads;
     struct {
@@ -946,8 +946,8 @@ static void read_autorun(void) {
         return;
     }
     jobs = heap_caps_calloc(MAX_JOBS, sizeof(job_t), MALLOC_CAP_SPIRAM);
-    char line[400];
-    bool run = false;
+    static char line[900];  // a player's script is long
+    bool        run = false;
     while (jobs != NULL && fgets(line, sizeof(line), f) != NULL) {
         line[strcspn(line, "\r\n")] = '\0';
         if (!run) {
