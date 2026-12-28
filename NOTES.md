@@ -697,70 +697,79 @@ app's.
   the queue on is the real path. Not the coprocessor that reads the real keys, and no gamepad or mouse:
   those are USB reports, and nothing in the app can make one. `many=500` makes a folder of 500 empty
   files (`/sd/picodrive-test/many`) for the list.
-- **The speed of a game** was not measured: that needs the badge. What the PC shows: the 63 objects of
+- **The speed of a game** on the badge is in "The menu on the badge" below. What the PC shows: the 63 objects of
   the `picodrive` component are the same in every section and relocation in this build and in 0.1.1's
   (97,246 lines of `objdump -s -r` after `objcopy -g`), and the two `sdkconfig` files differ only in the
   kit's new option. The frame loop reads the mouse's buttons too and no longer asks for a repeat.
-- **Not done**: nothing on the badge. No real save or load of a slot, no real clock, no real USB pad or
-  mouse, no speed figure, no picture of the panel. AppFS had 3 pages free at the last look and the test
-  build needs 18.
+- **Not done on the PC**: no real save or load of a slot, no real clock, no real USB pad or mouse, no
+  speed figure, no picture of the panel. The badge run below did all of these but the USB pad and mouse.
 
-## What is in this folder
+### The menu on the badge (2026-12-28, 02:01 to 02:19, test build, slug `test.picodrive`)
 
-- `SCOUT.md`: the verdict, the numbers, the risks, the first week.
-- `scout/harness.c`, `build-harness.sh`: the headless libretro frontend.
-- `scout/windows.py`: light and heavy windows from a per-frame count.
-- `scout/cg.sh`, `cgsplit.py`: callgrind on a window and the split per part.
-- `scout/heap.sh`: peak heap and the core's own `mmap` calls.
-- `scout/rv32-objects.sh`: every file of a host build compiled again for RV32, and a trial link.
-- `scout/snes-calib/harness_snes.c`: the SNES core on the PC with the port's start-up sequence.
+The coordinator's slot of 25 minutes, the owner asleep: every run with `set volume=0`. Nothing was
+written outside `/sd/picodrive-test`; the released app and `/sd/picodrive` were not touched. The record of
+all three runs is `docs/badge-runs/2026-12-28-menu-test.txt`, eight of the panel's pictures are
+`docs/badge-runs/2026-12-28-menu-test.png`.
 
-## Run notes
+**Run A, the speed of a game with the menu closed** (build `d85606c`, 1,143,840 bytes, ELF `680bebc06`):
+the six jobs of 26 December (build `0cff976`, "The set on the badge"), 40 s each, Kessler 45 s.
 
-- Builds on one core: PicoDrive 39 s, Genesis Plus GX 33 s, all RV32 objects 30 s.
-- Project MD pad script (frame:mask:length, libretro pad bits): Start at 0, 150, 300, 450; Right held from
-  520; B at 700, 900, 1100, 1400, 1800, 2400, 3000:
-  `-p 0:8:4 -p 150:8:4 -p 300:8:4 -p 450:8:4 -p 520:80:9000 -p 700:1:20 -p 900:1:20 -p 1100:1:20 -p 1400:1:20 -p 1800:1:30 -p 2400:1:30 -p 3000:1:30`.
-  The measured window is frames 3000 to 3300, from a save state written before frame 2950.
-- Save states load to the same picture: frame 13700 of Overdrive 2 is byte for byte the same from frame 0
-  and from the state of frame 13600.
-- A screenshot is written inside the measured frame, so a run with `-s` shows one frame of 14 to 20 million
-  instructions in its maximum. Runs for numbers take no screenshots.
-- The options `fmchip` and `audio_filter` gave the same count to the last digit as the default: the harness
-  probably does not reach them. Not followed up; no number in SCOUT.md depends on them.
-- The 32X interpreter costs 16 M a frame in the build without the recompiler and 20 M in the build with it
-  when the recompiler is switched off by the option. SCOUT.md uses the first.
-- Not done: no 68000 run with idle detection off (`POPT_DIS_IDLE_DET`); no Sega CD game; no Game Gear ROM;
-  the Master System FM unit (YM2413) was not measured; no 32X scene with busy SH2s.
+| Job | frames/s | ms a drawn frame, now (26 Dec) | longest, now (26 Dec) | over the frame time, now (26 Dec) | underruns |
+|---|---|---|---|---|---|
+| Lambo (Master System, 50 Hz) | 49.9 | 4.4 (4.4) | 5.7 (5.6) | 0 (0) | 0 |
+| Chunky Disaster (Master System, 50 Hz) | 49.8 | 5.0 (5.0) | 6.5 (6.6) | 0 (0) | 0 |
+| Wing Warriors (Game Gear) | 59.8 | 1.7 (2.1) | 3.4 (4.0) | 0 (0) | 0 |
+| Cheril Perils Classic (SG-1000) | 59.8 | 4.6 (4.7) | 5.9 (6.1) | 0 (0) | 0 |
+| Convolved (Mega Drive) | 59.8 | 12.5 (12.6) | 46.5 (34.1) | 33 of 2396 (33 of 2397) | 0 |
+| The Kessler Incident (Mega Drive) | 59.8 | 10.3 (10.3) | 43.3 (42.6) | 2 of 2696 (2 of 2696) | 0 |
 
-## Open questions for the human
+The same within 0.1 ms, but two figures: Wing Warriors is 0.4 ms faster (Z80 0.2 against 0.4, video 1.0
+against 1.2; not looked into), and Convolved's one longest frame is 46.5 ms against 34.1 with the same
+33 frames over the frame time. Convolved's parts are the same as then: 68000 3.2, Z80 1.1, video 7.6.
 
-1. **Play it: done for the main things** ("Badge runs", "The owner's play test by hand"): keyboard, USB
-   controller, state save and load, picture size. The list below is what a person can check; what the
-   owner's words do not cover is still open there, and none of it holds up the release:
-   - every key does what the README says, also three at once, and nothing sticks;
-   - a USB pad: the buttons by their place, Mode held and then Start for the menu, and that Start alone
-     does not open it;
-   - two players with pad and keys;
-   - the list with many ROMs: order, paging, a held arrow, long names, a `.zip`;
-   - the sound: right pitch and speed, no crackle in play, no click when the menu opens and closes or a
-     game loads, the volume keys;
-   - the picture in the three sizes, and whether the television shape looks right;
-   - a game with a battery save: save in the game, stop, start, continue; a state with F2 and F3 and from
-     the menu, with the game going on while it is written;
-   - a 50 Hz game, and "Machine" in the menu;
-   - a long session (heat, memory), a large game, a six-button game, a game that needs three buttons;
-   - the Master System FM sound (a Japanese game), Pause on Enter.
-2. **The licence: answered.** The owner, through the coordinator, 2026-12-26 about 15:30: PicoDrive may be
-   published the way the SNES emulator was, free of charge and with the source beside the binary, after
-   their test play. Prepared so: `LICENSE` (our words and PicoDrive's `COPYING`), the same file as
-   `metadata/LICENSE`, `license_type` naming `LicenseRef-PicoDrive`, the README's "Licence: free, not for
-   sale".
-3. **A repository: done.** See "Released".
-4. ROM folders: `/sd/roms/<system>` as ordered, where your other emulators have a folder each. Keep?
-5. Sega CD: see the look in "Towards a release". Wanted as a next project? 32X stays out.
+**Run B, the menu by script** (build `41fab53`, ELF `940751a62`; the `keys=` player, so the board
+support's own queue: keys and the power button, no gamepad and no mouse):
 
-Published; see "Released".
+- The power button opens the menu and closes it, in the Mega Drive demo and in the Game Gear game. Every
+  page's picture was looked at: the menu, Save with slot 3 chosen by Right, the menu after the save ("3
+  28 Dec 02:09": the clock and the time zone are right), Options (Volume 0 after the test's set line),
+  Keys, the file list, the Game Gear's menu and its Options (no Pad row, no Drawing row). They are as the
+  PC's pictures.
+- **Save and Load in the menu**: slot 3 written (141,191 bytes, 370 ms on the card) and read into the
+  game (99 ms); the game shows "Saved in slot 3" and "Loaded slot 3". **F2 and F3 in play**: 647 ms and
+  92 ms on the card, 32 and 67 ms in the game's frame, no underrun.
+- **Going on**: the second job of each game says "where it was left, 141191 bytes: the game goes on
+  there" (Game Gear: 74,696 bytes); the pictures show the demo far in and the game's high scores, not a
+  start. The Game Gear's picture cut the line "Going on where you left" at "you": 23 letters, the
+  picture holds 20. It is "Where you left off" now (`95bdcd8`; run C's picture shows it whole).
+- **Where the game is, written when the menu opens**: 141 KB in 392, 414, 654 and 510 ms, 75 KB in 433
+  and 343 ms. Some are longer than the half second that a held power button leaves. `safefile_write()`
+  writes a new file and renames it, so a cut in the write leaves the state of the time before.
+- **The long list** (500 empty files and the demo in `/sd/picodrive-test/many`, 502 rows, 13 on a page):
+  Other game opens the list on the game that runs (row 60); Home goes to `..`; Down held for 3000 ms
+  ends on row 61 (the rule gives 61 or 62: the PC's test had 61); Right twice is 24 rows; `m` goes to the
+  first name with M (row 234); End is the last row (501), with the scrollbar at the bottom.
+- **The menu's drawing**: 73 pictures in the list's job, 6.1 ms each, the longest 10.4 ms; in the other
+  jobs 2.8 to 6.3 ms each, the longest 10.9 ms (a whole page).
+- **Open: underruns of the sound ring** where the sound stands still anyway. A save or a load from the
+  menu: 15 and 16; going on at a start: 20, 12 and 8; the menu without save or load, and F2 and F3 in
+  play: none. 0.1.1 has none at a game's start. Not looked into, and not heard: the volume was 0.
+- Making the 500 files took 69 s on the card (139 ms a file), taking them away 24 s (`clear_many()`,
+  new in `41fab53`: the first build left the folder on the card).
+
+**Run C** (build `95bdcd8`, 1,144,416 bytes, 18 AppFS pages, ELF `9a533f80b`): Wing Warriors goes on,
+"Where you left off" fits, the Game Gear's Options are right. **This build stays on the badge for the
+owner.**
+
+Left on the card in `/sd/picodrive-test`: `settings.txt` (volume 60 again, written by hand after the
+last run), the record and the logs, 28 `shot*.raw` pictures, and what the test's games left: Convolved
+(`/sd/roms/megadrive`) and Wing Warriors (`/sd/roms/gg`) go on where the test left them, and
+Convolved's slot 3 holds the test's save. No `autorun.txt`, no folder `many`. BadgeLink has no way to
+take a file away.
+
+**Not tried on the badge**: a USB gamepad and a USB mouse in the menu (a script cannot make their
+reports; the PC's tests cover them through the kit's stand-in), the volume by ear, a game of the
+owner's.
 
 ## Lessons for the skill
 
@@ -1020,3 +1029,34 @@ Published; see "Released".
   copy says nothing of it, and the launcher's key icons are MIT. The OFL notice then goes into every
   app's licence file. Source: tanmatsu-port-kit README, "Where each file comes from"; `LICENSE`. Badge:
   no. Belongs: tanmatsu skill, licences.
+- A line over the game's picture must fit the narrowest machine: the Game Gear's picture is 160 pixels,
+  20 letters of the 8 x 8 font, and "Going on where you left" was cut at "you". No test on the PC found
+  it (they compare the menu's pages); the panel's picture on the badge did. Check each line's length
+  against the narrowest picture at build time, or look at one picture of each machine. Source: NOTES.md,
+  "The menu on the badge". Badge: yes. Belongs: choosing.md, emulators (front ends).
+- A test that needs a long list on the card pays for it: 500 empty files with long names took 69 s to
+  make on the badge (139 ms a file) and 24 s to take away (48 ms a file), three times the test itself.
+  And the test must take them away itself, at the end of its last job: the BadgeLink tools copy files to
+  the card and from it and cannot remove one. Source: `main/main.c`, `make_many()`, `clear_many()`;
+  NOTES.md, "The menu on the badge". Badge: yes. Belongs: port-game, tests on the badge.
+- A menu's list rule that counts time and not frames gives the same on the badge as in the PC's test: a
+  key held for 3000 ms went 61 rows on both (after 350 ms, every 90 ms, every 35 ms from 1.2 s). A
+  whole 800 x 480 page of the menu takes 10 to 11 ms to draw on the P4, a step in a list 3 to 6 ms.
+  Source: NOTES.md, "The menu on the badge"; tanmatsu-port-kit `components/tpk_menu`. Badge: yes.
+  Belongs: tanmatsu skill, display (menus).
+- A state of 75 to 141 KB takes 300 to 650 ms to write to the card with a new file, fsync and two
+  renames: not always inside the half second that a held power button leaves. Write the new file under
+  another name and rename it, so that a cut leaves the state of the time before, and let the read take
+  the complete temporary file when the last rename did not happen. Source: `main/safefile.c`; NOTES.md,
+  "The menu on the badge". Badge: yes. Belongs: port-game, saves.
+- A menu that keeps one place for all its lists moves a long page when the player comes back from a
+  list under it (a page of 14 rows that shows 11, then a list of 3): keep a place for each list, by its
+  title and length. And a click on a row at the edge of a list must not let the list move on the next
+  look, or the second click of a mouse lands on another row: the pointer chose, so no rows of context.
+  Both were found by the second app's test, by mouse only, not by the kit's own. Source:
+  tanmatsu-port-kit branch `menu`, commits `3604cde` and `25c2482`. Badge: no. Belongs: tanmatsu skill,
+  display (menus).
+- The USB library's tasks need their core as a build choice: it had core 1 fixed, and an emulator whose
+  machine runs on core 1 at a high priority needs them on core 0. Source: tanmatsu-port-kit branch
+  `menu`, commit `2aa78db` (`CONFIG_TPK_BADGE_HID_CORE`). Badge: not yet. Belongs: tanmatsu skill, USB.
+
