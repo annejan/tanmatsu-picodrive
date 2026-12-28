@@ -1151,6 +1151,59 @@ Amiga: "yes works perfectly" (the owner, by hand, the test build of `265a5f5`).
   with the disk; `AMENU_TOUCH` and `amenu_mark.h` are gone, and nothing else changed for it. The
   PC's menu test passes in blue (1116 pictures).
 
+### The owner's choices, and a check of the old saves on the badge, prepared (2026-12-28, evening, PC only)
+
+The owner chose: "same color is probably best" (the common blue for every machine), and "yes sure"
+(`tpk_menu` goes into the port kit).
+
+- **The colour is out of both apps**, switch and mark: this repository `0ce890e`, the Amiga's
+  `e2c6af7`. Each touches the menu's configuration (two fields less), the header with the switch,
+  the mark's file (gone) and the PC test's configuration, and no other code. The Amiga's release
+  build has the same length of code as the orange one (0x15007c bytes) and 288 bytes less of
+  constants.
+- **The kit's README** says that the emulators use the common blue and that the option stays:
+  `2da6eef` on the kit's branch `menu`, on top of `eadac4b`, not pushed by me. Both apps still
+  point at `eadac4b`, which the coordinator pushes to the kit's master: the newer commit changes a
+  README and nothing that an app builds.
+- **All PC tests again, in blue**: here the input test, the menu's test (398 pictures), the files
+  of 0.1.1 (`test_compat.sh v0.1.1` with five more free ROMs: eight states, battery RAM, 180
+  settings files) and `reuse lint`; for the Amiga the menu's test (1116 pictures),
+  `compattest.sh v0.16.4` (240 settings files; the save state lines are the tag's) and
+  `reuse --include-submodules lint`. All pass. The two main menus side by side, looked at:
+  `~/Projects/emulator-menu-design/release-prep-2026-12-28/both-menus-blue.png`.
+- **A check of the old saves on the badge, prepared for the coordinator** (nothing of it has run
+  on a badge): `~/Projects/emulator-menu-design/release-prep-2026-12-28/badge-check/README.txt`
+  has the steps, the files and the lines that the records must have.
+  - Mega Drive: no new code. The release test build (`test.picodrive`, folder
+    `/sd/picodrive-test`) plays a job from `autorun.txt`: it notes the battery RAM that it read
+    (bytes, the first two, a sum: `tools/sram-sum.py` in that folder gives the same sum for a
+    file on the PC), a script presses F3, and the record has "slot 1: read into the game". The
+    files are copies of `<name>.srm` and `<name>.state` from `/sd/picodrive/saves/megadrive`. If
+    the card has none: our own counting ROM with a battery RAM file and a state that the code of
+    0.1.1 wrote on the PC (`badge-check/picodrive/fallback`; this tree's code reads both on the
+    PC, the count goes from 2 to 3).
+  - Amiga: a new switch, `make build DEVICE=tanmatsu RELEASE=1 TEST=1 STATE=1` (the Amiga's
+    `d20128a` and `7769c03`; `docs/development.md` there). A release build has no script and no
+    log, and under its real name it reads `/sd/amiga`. This build takes the machine, the
+    Kickstart and the disks from the header of the one state in `/sd/amiga-test/state-test`,
+    starts with no sound, loads slot 1 as the menu's Load row does, lets the Amiga run for 250
+    frames, writes `/sd/amiga-test/state-test.txt` and the Amiga's picture, and leaves; a
+    watchdog leaves after 90 s. So one file is copied, and nothing else is set up.
+  - **A state brings its drives' write protection with it** (`floppy.c`: `protect`, `dirty`
+    and `any_dirty` are in the state). A state saved with "Disk writes" on would make the disk
+    writable in a test that started with them off, and the Amiga's writes go to the image two
+    seconds later. So in this build the wrapped `fopen()`, `remove()` and `rename()` refuse every
+    path outside `/sd/amiga-test` (`rofiles.c`), and it writes no settings.
+  - If the card has no state of 0.16.4: a writer. The branch `state-writer-0.16.4` of the Amiga's
+    repository (`ab24904`, worktree `~/Projects/tanmatsu-amiga-writer`, local) is the tag
+    `v0.16.4` with four files changed (26 lines added, 13 taken out): what it writes goes to `/sd/amiga-test`, its states to
+    `/sd/amiga-test/state-test`, its script is `/sd/amiga-test/autorun`, and it has the same
+    refusal for every other path. Its debug build saves slot 1 by script and leaves. It is the
+    source of 0.16.4, not the store's binary: the README says so.
+- **Not tested**: none of the three builds for the check has run on a badge. The state test's
+  code was read line by line and builds without a warning; its path through the app is the menu's
+  own request (`REQ_LOAD`).
+
 ## Lessons for the skill
 
 - A demo is a better emulator test than a game, and needs a better reference than a game does: two
@@ -1580,3 +1633,40 @@ Amiga: "yes works perfectly" (the owner, by hand, the test build of `265a5f5`).
   request, or say plainly that it was not done. Source: this file, "0.2.0, prepared". Badge: no
   (the gap was seen while writing the release notes). Belongs: port-game, `release.md` (updates)
   and the test build pattern (`TEST=1`).
+- A save state can bring write permission with it. The Amiga core keeps each drive's write
+  protection and its written tracks in the state, so a state saved with "Disk writes" on makes the
+  disk writable again in an app that started with them off, and two seconds after the Amiga writes
+  the port puts the tracks into the image on the card. A test that loads the owner's state on the
+  owner's card must not trust its own start settings: in a test build refuse every write, delete
+  and move outside the test folder at the one place where files are opened (here the linker's wrap
+  of `fopen()`, `remove()` and `rename()`), and search the sources for every other way to write
+  (`open(` with `O_WRONLY`: here one, the state's own save). Source: tanmatsu-amiga branch `menu`,
+  `d20128a` (`components/port/rofiles.c`, `outside()`); `floppy.c`, `floppy_state()`. Badge: no.
+  Belongs: port-game, tests on the badge (work on copies of the owner's files), beside the test
+  build pattern (`TEST=1`).
+- For "the new version loads the old version's save" on the badge, make the test build take its
+  choices from the save itself. The Amiga's state has the Kickstart, the disks and the machine in
+  its header, so the test needs one copied file and no settings file to match it. Give the test a
+  folder that holds nothing but that file (a folder with older test files would make the choice a
+  guess, and a tool to delete on the card may not be at hand), start the log file again at each
+  run, end it with one fixed word ("leaving"), and add a watchdog that writes a line and leaves:
+  then a log without the last word means a crash, and nothing waits for a key. Load through the
+  request that the menu makes, not through a copy of its code. Source: tanmatsu-amiga branch
+  `menu`, `d20128a` and `7769c03` (`port.c`, `state_test_step()`, `port_state_test_choices()`;
+  Makefile `STATE=1`; `docs/development.md`). Badge: no (built, the page check passes, not run).
+  Belongs: port-game, `release.md` (an update: the old version's files) and tests on the badge.
+- When the card may hold no save of the released version, have a writer ready: the release's tag
+  in a worktree, patched so that all it writes goes to the test folder (here four files, 26 lines
+  added), built as a debug build that saves by script and leaves. It writes with the released
+  source, and that is not the store's binary: say which of the two a result rests on. Check its
+  strings for every card path before it goes on a badge (`strings -a app.bin | grep /sd/`), and
+  give it the same refusal for paths outside the test folder. Source: tanmatsu-amiga branch
+  `state-writer-0.16.4`, `ab24904`. Badge: no. Belongs: port-game, `release.md` (an update).
+- When the owner tried build A by hand and the release is build B, write down what differs and
+  show how small it is. Here A had a colour and a mark for each machine and B has the common
+  blue: `git diff --stat A B` names the files (the menu's configuration, the switch, the mark),
+  the code segment has the same length in both, the constants are 288 bytes shorter, and the PC's
+  picture test ran again on B. Put that sentence in the changelog, the release notes and the
+  store request, and label every kept picture of A with its colour. Source: this file, "The
+  owner's choices"; tanmatsu-amiga `e2c6af7`. Badge: no. Belongs: port-game, `release.md` (what
+  was tested by hand and what was not).
