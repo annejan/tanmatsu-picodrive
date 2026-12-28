@@ -170,9 +170,9 @@ the card; in play that is a pause of 0.2 to 0.6 s with silence, as the
 menu is one, and its time is not in the job's figures. "Underruns in play"
 in the record then counts only gaps that a player would hear.
 
-The menu's colour and mark are one line in `main/gamemenu.h`
-(`GAMEMENU_TOUCH`): 1 is the Mega Drive's gold with three buttons, 0 the
-common blue of all emulators.
+The menu has the common blue of all emulators for the Tanmatsu. The port
+kit can give a machine a colour and a mark of its own (`accent` and `mark`
+in `tpk_menu_config_t`); this app sets neither.
 
 ## Licence: free, not for sale
 

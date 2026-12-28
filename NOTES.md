@@ -635,10 +635,12 @@ app's.
 - **The kit**: `tpk_menu` on branch `menu` of tanmatsu-port-kit (worktree `~/Projects/tanmatsu-port-kit-menu`,
   commits `9236e92`, `8bddb6a` and `833b136`, not pushed). This repository's `port-kit` submodule points at
   `833b136`, which is on no remote yet: **the kit's branch must be pushed before this branch can be.**
-- **The touch**: the Mega Drive's gold `D6BC5A` and a mark of three buttons, from
-  `~/Projects/emulator-menu-design/v4/MACHINES.md`. The owner had not chosen between a colour for each
-  machine and the same blue for all: `GAMEMENU_TOUCH` in `main/gamemenu.h` is the one line (1 or 0). The
-  mark is `main/menu_mark.h`, written by the kit's `make_mark.py three menu_mark`. Contrast in the
+- **The touch**: the test builds had the Mega Drive's gold `D6BC5A` and a mark of three buttons, from
+  `~/Projects/emulator-menu-design/v4/MACHINES.md`, behind one line (`GAMEMENU_TOUCH` in
+  `main/gamemenu.h`, with the mark in `main/menu_mark.h`). On 2026-12-28 the owner chose the same blue
+  for all machines ("same color is probably best"): the line and the mark are gone from this app, and
+  the kit keeps the option. Every picture of a badge run in these notes and in `docs/badge-runs/` is
+  of a gold build. Contrast in the
   panel's 16 bits on the chosen row: gold 8.59, the common blue 4.95; the red for errors is 4.99 on the
   ground and 4.64 on the bars and never stands on a row (there it would be 4.12).
 - **The list's pace** is the Commodore 64 app's new one, which the owner tried by hand ("yes all 5"): a
@@ -709,7 +711,8 @@ app's.
 The coordinator's slot of 25 minutes, the owner asleep: every run with `set volume=0`. Nothing was
 written outside `/sd/picodrive-test`; the released app and `/sd/picodrive` were not touched. The record of
 all three runs is `docs/badge-runs/2026-12-28-menu-test.txt`, eight of the panel's pictures are
-`docs/badge-runs/2026-12-28-menu-test.png`.
+`docs/badge-runs/2026-12-28-menu-test.png` (in gold, the test builds' colour; the menu of 0.2.0 is
+the common blue).
 
 **Run A, the speed of a game with the menu closed** (build `d85606c`, 1,143,840 bytes, ELF `680bebc06`):
 the six jobs of 26 December (build `0cff976`, "The set on the badge"), 40 s each, Kessler 45 s.
@@ -1111,8 +1114,12 @@ great !!! works great too !!".
     on a card.
   - A gamepad and a mouse in the menu on the badge by script. Whether the owner's try by hand was
     with the keys alone and with a pad alone is not written down here.
-- **The colour**: gold with the mark of three buttons, as it was tried. The one line is
-  `#define GAMEMENU_TOUCH 1` in `main/gamemenu.h`: 0 is the common blue with no mark.
+- **The colour**: the common blue of all emulators, with no mark (the owner's choice of
+  2026-12-28). The owner tried the build in gold with the mark of three buttons; the blue build
+  differs from it in the colour and the mark alone: `accent` and `mark` are no longer set in the
+  menu's configuration, and no other line of the app changed. The PC's menu test passes in blue
+  (398 pictures), and I looked at the main menu's picture:
+  `~/Projects/emulator-menu-design/release-prep-2026-12-28/both-menus-blue.png`.
 
 ### The Amiga's 0.17.0, prepared the same evening (worktree `~/Projects/tanmatsu-amiga-menu`, branch `menu`)
 
@@ -1140,8 +1147,9 @@ Amiga: "yes works perfectly" (the owner, by hand, the test build of `265a5f5`).
 - **The release build's code ends 156 bytes into its last page**, 124 bytes clear of the 32 that
   the bootloader loses. GitHub's build runs the same check in `make build` and stops if its size
   falls there.
-- **The colour**: orange with the disk, as it was tried. The one line is `#define AMENU_TOUCH 1`
-  in `components/port/amenu.h`: 0 is the common blue with no mark.
+- **The colour**: the common blue here too, with no mark. The owner tried the build in orange
+  with the disk; `AMENU_TOUCH` and `amenu_mark.h` are gone, and nothing else changed for it. The
+  PC's menu test passes in blue (1116 pictures).
 
 ## Lessons for the skill
 

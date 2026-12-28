@@ -8,7 +8,7 @@ slot 1 of the four.
 
 - The menu is the port kit's `tpk_menu`, the one that all emulators get: by
   the badge's keys, by a gamepad and by a mouse. It has the look of the
-  Commodore 64 app's menu, with gold for the Mega Drive.
+  Commodore 64 app's menu, in the same blue for every machine.
 - In a list a direction that is held goes on and speeds up, Left and Right
   turn a page, a letter jumps to the next name with it, and the list stands
   where it was when you come back.
@@ -36,7 +36,9 @@ slot 1 of the four.
 Tested:
 
 - By hand on the badge, by the owner on 2026-12-28: a test build of this
-  menu ("looks great", "works great too").
+  menu ("looks great", "works great too"). That build had the menu in gold
+  with a mark of three buttons. This version has the common blue and no
+  mark, and differs from that build in nothing else.
 - By script on the badge, with nobody there, in test builds: the power
   button opens and closes the menu; every page; Save and Load in a slot,
   F2 and F3; a Mega Drive demo and a Game Gear game go on where they were

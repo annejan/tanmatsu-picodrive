@@ -78,8 +78,7 @@ static tpk_menu_config_t config = {
     .picture = script_picture,
     .show    = script_show,
     .volume  = gamemenu_volume_key,
-    .accent  = GAMEMENU_ACCENT,  // as the app has them
-    .mark    = GAMEMENU_MARK,
+    // (no accent and no mark, as the app: the common blue)
 };
 
 // ---- The card ------------------------------------------------------------------

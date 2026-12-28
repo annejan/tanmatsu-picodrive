@@ -15,23 +15,8 @@
 
 #include <stdbool.h>
 #include <stddef.h>
-#include "menu_mark.h"
 #include "settings.h"
 #include "tpk_menu.h"
-
-// The Mega Drive's own touch in the common look, for tpk_menu_config_t: the
-// gold of the letters on its black case, and three buttons in a slanting row
-// (menu_mark.h). This is the one line to change: 0 is the common blue with
-// no mark.
-#define GAMEMENU_TOUCH 1
-
-#if GAMEMENU_TOUCH
-#define GAMEMENU_ACCENT 0xD6BC5A
-#define GAMEMENU_MARK   menu_mark
-#else
-#define GAMEMENU_ACCENT 0
-#define GAMEMENU_MARK   NULL
-#endif
 
 typedef enum {
     GAMEMENU_BACK,     // to the game, or to the list when no game runs

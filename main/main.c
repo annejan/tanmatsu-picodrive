@@ -925,8 +925,7 @@ static tpk_menu_config_t menu_config = {
     .volume  = gamemenu_volume_key,
     .idle    = menu_idle,
     .root    = SD_ROOT,
-    .accent  = GAMEMENU_ACCENT,  // gamemenu.h has the line to change
-    .mark    = GAMEMENU_MARK,
+    // (no accent and no mark: the common blue of all emulators)
 };
 
 // ---- A test with nobody at the badge ----------------------------------------
