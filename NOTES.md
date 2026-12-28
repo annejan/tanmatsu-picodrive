@@ -1114,6 +1114,35 @@ great !!! works great too !!".
 - **The colour**: gold with the mark of three buttons, as it was tried. The one line is
   `#define GAMEMENU_TOUCH 1` in `main/gamemenu.h`: 0 is the common blue with no mark.
 
+### The Amiga's 0.17.0, prepared the same evening (worktree `~/Projects/tanmatsu-amiga-menu`, branch `menu`)
+
+Amiga: "yes works perfectly" (the owner, by hand, the test build of `265a5f5`).
+
+- **Prepared**: 0.17.0 in `CHANGELOG.md` (the test build's section, with the false sentence about
+  the release build put right) and in `metadata/metadata.json`; `docs/status.md` and
+  `docs/development.md`; a new folder `~/Projects/tanmatsu-amiga-store` with the entry, the release
+  notes, the pull request's text and the build's record. The branch is not behind `main`
+  (`9e7e7fe`, 0.16.4); its port kit is at `eadac4b` too.
+- **The revision**: the store has 26, the repository's metadata said 8 (it was never counted up
+  there). Both say 27 now, and the repository has the store's licence list, with OFL-1.1 for the
+  menu's font. `metadata/LICENSE` had not followed `LICENSE` on the branch; it is the same file
+  again.
+- **The files of 0.16.4 on the PC** (`hosttest/compattest.sh v0.16.4`, new): 240 `amiga500.cfg`
+  files written by the settings code of the tag are read by this tree's, value for value, and the
+  other way round; so are two files from the badge's test folder. Save states: no file was read.
+  The state file's head is read by `port.c`, which builds only for the badge. The script compares
+  the text instead: the header, `state_path()` and `load_state()` are the tag's, `save_state()`
+  differs in one `mkdir`, and the emulator's files and the CD32's and the CDTV's memory code are
+  the tag's.
+- **Not tested**: a state of 0.16.4 in 0.17.0 on a badge; 0.17.0 under its own name on a badge
+  (as for PicoDrive: every run was a test build with `/sd/amiga-test`); on the badge by script a
+  gamepad, a mouse, the A1200, the CD32, the CDTV, a hard disk and Other game.
+- **The release build's code ends 156 bytes into its last page**, 124 bytes clear of the 32 that
+  the bootloader loses. GitHub's build runs the same check in `make build` and stops if its size
+  falls there.
+- **The colour**: orange with the disk, as it was tried. The one line is `#define AMENU_TOUCH 1`
+  in `components/port/amenu.h`: 0 is the common blue with no mark.
+
 ## Lessons for the skill
 
 - A demo is a better emulator test than a game, and needs a better reference than a game does: two
