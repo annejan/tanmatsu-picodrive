@@ -820,6 +820,46 @@ branch, with every row of its old menu kept (disk swap, second drive, Kickstart,
   (OFL-1.1). `LICENSE` and `LICENSES/OFL-1.1.txt` say so, and `reuse --include-submodules lint` passes.
   The OFL lets a font be embedded in any software; the owner should know that it is in a GPL app.
 
+### Both test builds on the badge (2026-12-28, 03:04 to 03:17, volume 0, nobody at the badge)
+
+One claim of 25 minutes, folders `/sd/picodrive-test` and `/sd/amiga-test` only. Pictures and logs:
+`~/Projects/emulator-menu-design/badge-2026-12-28-slot2/`.
+
+- **PicoDrive `7bee129`** (the kit's menu at `1f18a74`; 1,144,624 bytes, 18 pages, crc32 on AppFS
+  `0x8427b289`) is the installed `test.picodrive` now. A script of two jobs with Convolved: the menu,
+  Options, the file list at the running game, and the game going on at the second start ("Where you
+  left off"); four pictures of the panel's memory looked at, all right. Speed with the menu closed:
+  14.2 and 14.3 ms a drawn frame, against 14.1 ms for the same place in the game with the build before
+  (the first slot's second run; the game went on from the same saved place). The menu drew 9 pictures
+  of 5.9 ms, the longest 11.4 ms. The underruns at a start that goes on are as before (33 and 20).
+- **Cleaned by name** in `/sd/picodrive-test`: Convolved's `.resume` and slot 3, Wing Warriors'
+  `.resume`, and 22 `shot*.raw` files (I had written 28 to the coordinator: the folder held 22).
+  `settings.txt` is back at volume 60. Left: `settings.txt`, `record.txt`, the two logs, `games/`,
+  and Wing Warriors' `.srm`.
+- **The Amiga test build `81a5635`** (debug, 2,351,680 bytes, 36 pages) ran twice with an A500,
+  Kickstart 1.3 and Desert Dream, and did on the badge what the PC replay of the same two lines said:
+  run 1: the power button opens the menu; Right on Disk puts disk B in, Left disk A again; the Disk
+  list shows "in the drive"; Save in slot 2 (1,142,784 bytes, 0.7 s), Load (0.2 s) and the Amiga goes
+  on; Options; Port 1 to joystick and back; the Keys page; the Restart question with "No" chosen;
+  Leave. Run 2: Second drive list, Workbench into DF1: (the notice shows in the Amiga's picture); the
+  lists of hard disks, Kickstarts and machines; the Keys page; Restart, and the Amiga starts again;
+  Leave. 21 pictures (13 and 8), each looked at: all as the PC's, orange with the floppy mark.
+  The Amiga ran at 50 pictures a second and speed 100 between the menus, with no underrun after them.
+- **The main task's stack**: 3796 bytes of 8192 were never used, and that mark did not move after any
+  menu page (main menu, lists, Options, Keys, the question): the menu needs less stack than the app's
+  start. Not reached by the scripts: a question after a list (Kickstart, Machine, Hard disk, Other
+  game), which is one call deeper than the Restart question.
+- **Found on the badge, older than the menu**: the Amiga app never sets the time zone. The Save and
+  Load rows said "28 Dec 02:08" for a state saved at 03:09, and its files on the card carry UTC times
+  (`fs_stat` of its log: 02:13:26 at 03:13 CET). PicoDrive reads `tz` from the NVS namespace `system`
+  and is right. 0.16.4 has the same fault on its States page. Not repaired here: no new build in the
+  slot, and it belongs to the Amiga port.
+- **Left on the badge**: `test.picodrive` (`7bee129`) for the owner; `test.amiga` is deleted from
+  AppFS again (ScummVM's test needs the room). In `/sd/amiga-test`: the settings file with the A500
+  and Desert Dream, write protected, volume back at 100 (the app's default and the owner's own value),
+  the two logs and `figures.txt`; my 13 pictures and the state of slot 2 are deleted. No script on the
+  card.
+
 ## Lessons for the skill
 
 - A demo is a better emulator test than a game, and needs a better reference than a game does: two
@@ -1128,3 +1168,21 @@ branch, with every row of its old menu kept (disk swap, second drive, Kickstart,
   and writes its pictures. Two scripts of 60 and 70 steps landed on every row as meant at the first
   try on the PC, with no slot spent on a wrong row. Source: tanmatsu-amiga branch `menu`,
   `hosttest/amenutest.c`, `replay()`. Badge: not yet. Belongs: port-game, tests on the badge.
+- An app that shows or writes file times must set the time zone itself: read `tz` from the NVS
+  namespace `system`, `setenv("TZ", ...)` and `tzset()` before the first file is written. Without it
+  the times are UTC: a save state's row said 02:08 for a save at 03:09, and the files on the card are
+  an hour old when they are made. Source: badge run 2026-12-28 with the Amiga test build (`fs_stat` of
+  its log); `main/main.c` of this repository has the three lines. Badge: yes. Belongs: tanmatsu skill,
+  time (RTC and zone); the Amiga port's list.
+- A run at volume 0 leaves volume 0 in the app's settings on the card: put the settings back as the
+  last step of the slot, and read them back. The owner starts the app in the morning and hears
+  nothing otherwise. Source: both slots of 2026-12-28 (`settings.txt`, `amiga500.cfg`). Badge: yes.
+  Belongs: port-game, tests on the badge (runs at night).
+- Count what is to be deleted from a listing, not from memory: I asked for leave to delete 28
+  pictures, and the folder held 22. Deleting by name from a fresh listing made the wrong number
+  harmless. Source: the slot of 2026-12-28, `/sd/picodrive-test`. Badge: yes. Belongs: port-game,
+  sharing the badge (the card).
+- A task's stack mark that the app logs anyway answers "does the new menu need more stack" with no
+  new build: read the figure before the first menu and after the deepest page. Here it did not move
+  (3796 of 8192 left). Source: the Amiga test build's `stk_keys` in its figures line. Badge: yes.
+  Belongs: port-game, tests on the badge.
