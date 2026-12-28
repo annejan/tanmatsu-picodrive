@@ -764,8 +764,8 @@ owner.**
 Left on the card in `/sd/picodrive-test`: `settings.txt` (volume 60 again, written by hand after the
 last run), the record and the logs, 28 `shot*.raw` pictures, and what the test's games left: Convolved
 (`/sd/roms/megadrive`) and Wing Warriors (`/sd/roms/gg`) go on where the test left them, and
-Convolved's slot 3 holds the test's save. No `autorun.txt`, no folder `many`. BadgeLink has no way to
-take a file away.
+Convolved's slot 3 holds the test's save. No `autorun.txt`, no folder `many`. The badge's MCP tools
+cannot take a file away; `badgelink.sh fs delete`, `rmdir` and `mv` can, and nobody used them here.
 
 **Not tried on the badge**: a USB gamepad and a USB mouse in the menu (a script cannot make their
 reports; the PC's tests cover them through the kit's stand-in), the volume by ear, a game of the
@@ -1076,8 +1076,9 @@ branch, with every row of its old menu kept (disk swap, second drive, Kickstart,
   "The menu on the badge". Badge: yes. Belongs: choosing.md, emulators (front ends).
 - A test that needs a long list on the card pays for it: 500 empty files with long names took 69 s to
   make on the badge (139 ms a file) and 24 s to take away (48 ms a file), three times the test itself.
-  And the test must take them away itself, at the end of its last job: the BadgeLink tools copy files to
-  the card and from it and cannot remove one. Source: `main/main.c`, `make_many()`, `clear_many()`;
+  And the test should take them away itself, at the end of its last job: the badge's MCP tools copy
+  files to the card and from it and cannot remove one, and `badgelink.sh fs delete` takes one file at
+  a time, at about half a second each. Source: `main/main.c`, `make_many()`, `clear_many()`;
   NOTES.md, "The menu on the badge". Badge: yes. Belongs: port-game, tests on the badge.
 - A menu's list rule that counts time and not frames gives the same on the badge as in the PC's test: a
   key held for 3000 ms went 61 rows on both (after 350 ms, every 90 ms, every 35 ms from 1.2 s). A
