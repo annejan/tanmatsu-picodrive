@@ -926,11 +926,11 @@ Build `579419e` as `test.picodrive` (1,144,784 bytes, crc32 on AppFS `0xa87a8197
   the start through both, with a record line between each of them and its picture this time. Job 2
   (a start that goes on): "0 underruns in play".
 - **One step stays, at F3 in play**: 75 to 76 in the two seconds in which F3 loaded slot 3 into the
-  running game (job 1: "1 underruns in play", longest drawn frame 40.8 ms: the frame that takes the
-  state). One underrun is 512 frames, 16 ms of a held sample, at the moment the game jumps to another
-  place. The first slot's F3 made none (67 ms in the game's frame then): the frame of a load is about
-  as long as the ring holds (65 ms), so it comes out 0 or 1. It is in `7bee129` and in 0.1.1 as well:
-  that code did not change. Not repaired; a repair would be to make the load a pause as the menu is
+  running game (job 1: "1 underruns in play"). Taking the state took 88 ms of the game's task this
+  time. One underrun is 512 frames, 16 ms of a held sample, at the moment the game jumps to another
+  place. The first slot's F3 made none (67 ms then): a load takes about as long as the ring holds
+  (65 ms), so it comes out 0 or 1. It is in `7bee129` and in 0.1.1 as well: that code did not
+  change. Not repaired; a repair would be to make the load a pause as the menu is
   one (silence before the state goes in).
 - Speed: 60.2 and 60.1 frames a second, all drawn.
 - **Left on the badge**: `579419e` as `test.picodrive` for the owner. The run's files are deleted by
@@ -1283,9 +1283,9 @@ Build `579419e` as `test.picodrive` (1,144,784 bytes, crc32 on AppFS `0xa87a8197
   0.7 s later), say that the record cannot part them. Source: `docs/badge-runs/2026-12-28-menu-test.txt`
   (runs A to C) and `2026-12-28-menu-test-2.txt` (run D). Badge: yes. Belongs: port-game, reading a
   test's record.
-- A state that is loaded into a running game costs one long frame (here 40 to 67 ms for 141 KB: a copy
-  of the game as it is, then the load), which is about what the sound ring holds: one underrun or
-  none. Make the load a short pause with silence if it must be clean; the game jumps to another place
+- A state that is loaded into a running game stops the game's task for a moment (here 32 to 88 ms for
+  141 KB: a copy of the game as it is, then the load), which is about what the sound ring holds
+  (65 ms): one underrun or none. Make the load a short pause with silence if it must be clean; the game jumps to another place
   there in any case. Source: run E, `docs/badge-runs/2026-12-28-menu-test-3.txt` (the count's only
   step is at F3); `main/main.c`, `state_into_game()`. Badge: yes. Belongs: port-game, saves (state
   loads in play).
