@@ -771,6 +771,46 @@ take a file away.
 reports; the PC's tests cover them through the kit's stand-in), the volume by ear, a game of the
 owner's.
 
+## The same menu in the Amiga app (2026-12-28; a test version, nothing published)
+
+The coordinator's order after the owner's "yes": the common menu in the Amiga emulator too, on a local
+branch, with every row of its old menu kept (disk swap, second drive, Kickstart, mouse port).
+
+- **Where**: worktree `~/Projects/tanmatsu-amiga-menu`, branch `menu` from `main` (0.16.4, `9e7e7fe`);
+  commits `c6919e6` and `2d24d12`, not pushed. The main checkout `~/Projects/tanmatsu-amiga` belongs to
+  another session and was not touched. Its `port-kit` submodule is new and points at `25c2482` of the
+  kit's branch `menu`, which is on no remote.
+- **The kit's branch `menu`** has five commits now: `9236e92`, `8bddb6a`, `833b136` (what PicoDrive's
+  test build has), `2aa78db` (the USB library's core is a build choice), `3604cde` (each list keeps its
+  own place) and `25c2482` (a click at a list's edge does not move the list). The last two were found
+  by the Amiga's test by mouse. PicoDrive's submodule stays at `833b136`: its lists all fit the page
+  but the file list, which these two faults do not reach.
+- **The rows**: Back to the game, Disk (Left and Right put the next disk in and the menu stays; Enter
+  shows all), Save, Load (four slots; gone with a hard disk in), Options, Other game, Leave. Options:
+  Volume, Picture, Port 1, Second drive, Hard disk, Kickstart, Machine, Disk writes, Hard disk writes,
+  Colours, Draw rate, Speed figures, Keys, Restart (v4's order). On the CD32 and the CDTV "CD" stands
+  in the place of Disk. The touch is orange `E8913C` with a floppy mark (`AMENU_TOUCH` in
+  `components/port/amenu.h`, one line).
+- **What changed for the player**: the power button opens and closes the menu and two presses no longer
+  leave; the wheel's click opens the menu and is no longer the Amiga's middle button; four slots (three
+  before); the app's own USB library is gone for the kit's (`tpk_badge_hid`, tasks on core 0; the USB
+  host library went from 1.6.1 to 1.7.0, PicoDrive 0.1.1's).
+- **Not in it**: a game does not go on where it was left (a state is 1.2 to 10 MB and takes seconds to
+  write; with a hard disk in there are no states at all: the owner must say what they want here), and
+  the questions at the start are the old ones, not a file list.
+- **The test build**: `make build DEVICE=tanmatsu RELEASE=1 TEST=1` gives `test.amiga`, "Amiga menu
+  test", 2,172,800 bytes (34 AppFS pages). It reads Kickstarts and disks from `/sd/amiga` and writes its
+  own choices, states, log and figures in **`/sd/amiga-test`**. A new blank hard disk still goes to
+  `/sd/amiga`, and "Disk writes" writes the image in the drive.
+- **Tests on the PC**: `hosttest/amenutest.sh`, every page by keys only, by pad only and by mouse only
+  against a stand-in Amiga that writes down what it was asked: 1044 pictures, each one drawn in parts
+  compared with the whole page. A debug build plays the menu by script on the badge (`keys` in the
+  `autorun` file, as PicoDrive's), and `amenutest.sh --keys "<steps>"` plays the same line on the PC
+  first.
+- **The licence**: the app is GPL-3.0-or-later; the kit's menu is MIT, its letters are Saira's
+  (OFL-1.1). `LICENSE` and `LICENSES/OFL-1.1.txt` say so, and `reuse --include-submodules lint` passes.
+  The OFL lets a font be embedded in any software; the owner should know that it is in a GPL app.
+
 ## Lessons for the skill
 
 - A demo is a better emulator test than a game, and needs a better reference than a game does: two
