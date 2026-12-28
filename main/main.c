@@ -1228,7 +1228,7 @@ static int run_game(char* path, size_t path_size, const job_t* job, int job_numb
     uint32_t underruns_before, consumed;
     tpk_audio_ring_stats(&underruns_before, &consumed);
     if (resumed) {
-        toast        = "Going on where you left";
+        toast        = "Where you left off";  // 20 letters fit the Game Gear's picture
         toast_frames = 120;
     }
 
