@@ -754,6 +754,8 @@ support's own queue: keys and the power button, no gamepad and no mouse):
 - **Open: underruns of the sound ring** where the sound stands still anyway. A save or a load from the
   menu: 15 and 16; going on at a start: 20, 12 and 8; the menu without save or load, and F2 and F3 in
   play: none. 0.1.1 has none at a game's start. Not looked into, and not heard: the volume was 0.
+  **Later the same night: these were the test's own pictures**, not the save, the load or the start:
+  see "After the slot" below.
 - Making the 500 files took 69 s on the card (139 ms a file), taking them away 24 s (`clear_many()`,
   new in `41fab53`: the first build left the folder on the card).
 
@@ -852,13 +854,64 @@ One claim of 25 minutes, folders `/sd/picodrive-test` and `/sd/amiga-test` only.
 - **Found on the badge, older than the menu**: the Amiga app never sets the time zone. The Save and
   Load rows said "28 Dec 02:08" for a state saved at 03:09, and its files on the card carry UTC times
   (`fs_stat` of its log: 02:13:26 at 03:13 CET). PicoDrive reads `tz` from the NVS namespace `system`
-  and is right. 0.16.4 has the same fault on its States page. Not repaired here: no new build in the
-  slot, and it belongs to the Amiga port.
+  and is right. 0.16.4 has the same fault on its States page. Not repaired in the slot (no new build
+  there); repaired after it on the branch, see "After the slot" below.
 - **Left on the badge**: `test.picodrive` (`7bee129`) for the owner; `test.amiga` is deleted from
   AppFS again (ScummVM's test needs the room). In `/sd/amiga-test`: the settings file with the A500
   and Desert Dream, write protected, volume back at 100 (the app's default and the owner's own value),
   the two logs and `figures.txt`; my 13 pictures and the state of slot 2 are deleted. No script on the
   card.
+
+### After the slot (2026-12-28, 03:20 to 03:45, PC only; nothing of this has run on a badge)
+
+- **The Amiga app takes the badge's time zone** (`73c9e8e` on the Amiga's branch `menu`). The launcher
+  keeps it in NVS, namespace `system`, key `tz`, as a POSIX string with the summer time rule; the app
+  sets `TZ` before the first file is written. FAT keeps local time (`get_fattime()` uses
+  `localtime_r()`), and `stat()` reads it back with `mktime()` and `tm_isdst = -1`: with the zone set
+  at both ends a state's row shows the local time of the save, in winter and in summer. The clock
+  needs no reading: the system's time survives the start from the launcher and was right on the badge
+  (to the second, in UTC). A state saved by an older version keeps the time it shows.
+  The test builds of that commit: debug 2,352,720 bytes (36 pages), release 2,174,464 bytes (34 pages),
+  sha256 `66c00c9849926b368ed2205fc8a5a56e31b6d691ce091c578faae1ee79f16489`, version
+  `v0.16.4-4-g73c9e8e`. **This exact build has not run on a badge**: the builds that ran were of
+  `81a5635`, which differs by this change alone. A badge run must show: in a debug build's log
+  "clock: <the local time>, time zone <the launcher's string>", and on the Save row the local time of
+  a state that was just saved.
+- **The underruns "in play" were the test's own pictures.** The record's lines carry the ring's count
+  every two seconds. In the three runs of this night it steps only where the script's `shot` wrote the
+  game's picture to the card while the game played:
+
+  | Run, job | Picture in play | Step of the count |
+  |---|---|---|
+  | B, job 1 | `shot1c`, 0.7 s after Save from the menu | 75 to 90: 15 |
+  | B, job 1 | `shot1e`, 0.7 s after Load from the menu | 90 to 106: 16 |
+  | B, job 2 | `shot2a`, 2 s after a start that goes on | 106 to 126: 20 |
+  | B, job 4 | `shot4a` (Game Gear), 2 s after such a start | 126 to 138: 12 |
+  | C, job 1 | `shot1a` (Game Gear), 2 s after such a start | 75 to 83: 8 |
+  | D, job 1 | `shot1d`, 2 s after the menu closed | 75 to 108: 33 |
+  | D, job 2 | `shot2a`, 2 s after a start that goes on | 108 to 128: 20 |
+
+  No step anywhere else: not at the 16 pictures taken in the menu, at F2 and F3 in play, at the start
+  that goes on in run D's job 1 (75 for the first 4 s of play), when the menu opens (which writes
+  where the game is) or closes. For Save and Load from the menu the record has no line between the
+  menu's close and the picture 0.7 s later, so it cannot part them from their pictures: their steps
+  are a picture's in size, and the same card work with the menu open, or by F2 and F3, made none.
+  The cause: `player_shot()` runs in the game's task (the picture must not change under the write) and
+  `tpk_display_dump()` writes 153,608 bytes to the card there (the Game Gear's picture: less). The game
+  stood still for 0.2 to 0.6 s (an underrun is 512 frames, 16 ms at 32 kHz; the ring holds about
+  65 ms), and the audio task held the last sample. No player can cause it: only a test's script takes
+  pictures.
+- **The change** (`579419e`): a picture in play is a pause as the menu is one. The silence task feeds
+  the ring during the write and the time is not in the job's figures. "Underruns in play" then counts
+  only what a player would hear, and a picture right after a save neither hides nor fakes one. The
+  test build of that commit: 1,144,784 bytes, sha256
+  `aeda2e40530c62ca8f73bb24c2b510fa3a6bf1e767ec2db26aba988feb84693c`. **Not run on a badge, and not
+  installed**: the badge has `7bee129`, whose game and menu code is the same.
+- **What a badge run must show** (script `~/Projects/emulator-menu-design/slot2-ready/pd-autorunE.txt`:
+  Save from the menu and a picture, Load from the menu and a picture, F2, F3 and a picture, then a
+  start that goes on and a picture): "0 underruns in play" for both jobs, and the ring's count in the
+  record's lines the same before and after each picture. A step that stays is then a real one, at the
+  save, the load or the start, and it is to look into.
 
 ## Lessons for the skill
 
@@ -1172,9 +1225,13 @@ One claim of 25 minutes, folders `/sd/picodrive-test` and `/sd/amiga-test` only.
 - An app that shows or writes file times must set the time zone itself: read `tz` from the NVS
   namespace `system`, `setenv("TZ", ...)` and `tzset()` before the first file is written. Without it
   the times are UTC: a save state's row said 02:08 for a save at 03:09, and the files on the card are
-  an hour old when they are made. Source: badge run 2026-12-28 with the Amiga test build (`fs_stat` of
-  its log); `main/main.c` of this repository has the three lines. Badge: yes. Belongs: tanmatsu skill,
-  time (RTC and zone); the Amiga port's list.
+  an hour old when they are made. FAT keeps local time and `stat()` reads it back as local time
+  (`tm_isdst = -1`), so the zone must be set where the file is written and where it is read. The
+  clock itself comes right from the launcher. Source: badge run 2026-12-28 with the Amiga test build
+  (`fs_stat` of its log); `main/main.c` of this repository; tanmatsu-amiga branch `menu`, `73c9e8e`
+  (the repair, not yet on a badge); tanmatsu-launcher `main/menu/settings_clock_timezone.c` (the two
+  NVS keys, `timezone` the name and `tz` the string). Badge: the fault yes, the repair not yet.
+  Belongs: tanmatsu skill, time (RTC and zone); the Amiga port's list.
 - A run at volume 0 leaves volume 0 in the app's settings on the card: put the settings back as the
   last step of the slot, and read them back. The owner starts the app in the morning and hears
   nothing otherwise. Source: both slots of 2026-12-28 (`settings.txt`, `amiga500.cfg`). Badge: yes.
@@ -1187,3 +1244,17 @@ One claim of 25 minutes, folders `/sd/picodrive-test` and `/sd/amiga-test` only.
   new build: read the figure before the first menu and after the deepest page. Here it did not move
   (3796 of 8192 left). Source: the Amiga test build's `stk_keys` in its figures line. Badge: yes.
   Belongs: port-game, tests on the badge.
+- A test's picture, taken while the game plays, is written to the card by the game's own task, and the
+  game stands still for 0.2 to 0.6 s: the sound ring runs dry and the test counts gaps that it made
+  itself. Make the picture a pause as the menu is one (silence into the ring, the time out of the
+  figures), or the figure "underruns in play" means nothing. This is the second instrument of this
+  port that did so: on 26 December it was a line of the record. Source: this file, "After the slot";
+  `main/main.c`, `run_game()`, commit `579419e`. Badge: the fault yes (seven pictures, seven steps),
+  the repair not yet. Belongs: port-game, tests on the badge, and diagnostics.md (pictures of a
+  running game).
+- Before a cause is named for a count, follow the count through the record line by line. I wrote
+  "underruns at Save and Load from the menu and at a start that goes on" in two reports, from the
+  totals of the jobs; the lines show that every step lies at a picture of the test and none at a save,
+  a load or a start. And where two events lie between the same two lines (the save and the picture
+  0.7 s later), say that the record cannot part them. Source: `docs/badge-runs/2026-12-28-menu-test.txt`
+  and the records of the same night. Badge: yes. Belongs: port-game, reading a test's record.
