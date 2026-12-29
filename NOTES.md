@@ -378,7 +378,7 @@ Prepared:
 - The app repository's validator (`.validator/validate.js`, schema of 2026-12-26) passes on
   `metadata/metadata.json`. It allows no comma in the description and at most 256 characters.
 - The branch is `main`, which the CI file builds; a `v*` tag makes a GitHub release with `picodrive.bin`.
-- A store folder beside this repository, `~/Projects/tanmatsu-picodrive-store`: the app repository's
+- A store folder beside this repository, `~/Projects/store-releases/picodrive`: the app repository's
   entry (`com.annejan.picodrive/`), the release notes, the pull request text, and `build-info.txt` with
   the commit, size and checksum of the binary in it.
 
@@ -434,22 +434,22 @@ gh run watch                            # REUSE, host tests, release build: all 
 git tag -a v0.1.0 -m "PicoDrive for the Tanmatsu 0.1.0" refs/heads/main
 git push origin v0.1.0                  # this tag only: no --tags
 gh run watch
-gh release edit v0.1.0 --notes-file ../tanmatsu-picodrive-store/release-notes.md
+gh release edit v0.1.0 --notes-file ~/Projects/store-releases/picodrive/release-notes.md
 
 # 4. CI's binary into the store folder, and once on the badge
-gh release download v0.1.0 -p picodrive.bin -D ../tanmatsu-picodrive-store/com.annejan.picodrive --clobber
+gh release download v0.1.0 -p picodrive.bin -D ~/Projects/store-releases/picodrive/com.annejan.picodrive --clobber
 #    install it over badgelink (never a serial flash), start a game, then fill in the two FILL IN
-#    lines of ../tanmatsu-picodrive-store/pull-request.md
+#    lines of ~/Projects/store-releases/picodrive/pull-request.md
 
 # 5. the app repository
 cd ~/Projects/app-repository
 git fetch upstream && git switch -c add-picodrive-0.1.0 upstream/main
-cp -r ../tanmatsu-picodrive-store/com.annejan.picodrive .
+cp -r ~/Projects/store-releases/picodrive/com.annejan.picodrive .
 (cd .validator && npm install && node validate.js ../com.annejan.picodrive/metadata.json)
 git add com.annejan.picodrive && git commit -m "Add PicoDrive 0.1.0"
 git push -u origin add-picodrive-0.1.0
 gh pr create -R Nicolai-Electronics/app-repository --head annejan:add-picodrive-0.1.0 \
-  --title "Add PicoDrive 0.1.0" --body-file ../tanmatsu-picodrive-store/pull-request.md
+  --title "Add PicoDrive 0.1.0" --body-file ~/Projects/store-releases/picodrive/pull-request.md
 ```
 
 The pull request's body: the title line at the top of `pull-request.md` is for `--title`; take it out of
@@ -1075,7 +1075,7 @@ great !!! works great too !!".
 
 - **Prepared here**: version 0.2.0 and revision 3 in `metadata/metadata.json`, `APP_REVISION` 3 in
   the `Makefile`, the entry of 0.2.0 in `CHANGELOG.md` with what was tested, two additions to the
-  README. The store's folder `~/Projects/tanmatsu-picodrive-store` has the entry for the app
+  README. The store's folder `~/Projects/store-releases/picodrive` has the entry for the app
   repository, `release-notes-0.2.0.md`, `pull-request-0.2.0.md` and `build-info-0.2.0.txt` with the
   size and the checksum of the local release build.
 - **The branch**: `menu` holds all of `main` (`8e1af2e`, the release of 0.1.1) and is not behind
@@ -1127,7 +1127,7 @@ Amiga: "yes works perfectly" (the owner, by hand, the test build of `265a5f5`).
 
 - **Prepared**: 0.17.0 in `CHANGELOG.md` (the test build's section, with the false sentence about
   the release build put right) and in `metadata/metadata.json`; `docs/status.md` and
-  `docs/development.md`; a new folder `~/Projects/tanmatsu-amiga-store` with the entry, the release
+  `docs/development.md`; a new folder `~/Projects/store-releases/amiga` with the entry, the release
   notes, the pull request's text and the build's record. The branch is not behind `main`
   (`9e7e7fe`, 0.16.4); its port kit is at `eadac4b` too.
 - **The revision**: the store has 26, the repository's metadata said 8 (it was never counted up
