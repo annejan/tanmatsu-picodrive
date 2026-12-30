@@ -28,6 +28,8 @@ app. The saves and settings are as in 0.2.0.
 
 Tested:
 
+- On the badge, this version: 80 seconds in the start menu, not ended by the
+  stall detector, no `crash.txt`.
 - By hand on the badge, by the owner on 2026-12-30, in a build of 0.2.0's
   code with the port kit at 0.3.1: two quick taps of the gamepad while a
   folder loads, the menu opened with a button held, back to the game, and
@@ -46,12 +48,10 @@ Tested:
 
 Not tested:
 
-- The stall detector on the badge in this app: that it stays quiet while a
-  menu waits for a minute or more, and that it ends an app that stands
-  still. The port kit's example, a release build, ended a stall on a badge
-  on 2026-12-30 and left its report on the card; a menu that waits was not
-  tried there.
-- `crash.txt` on the badge in this app.
+- The stall detector on the badge in this app: that it ends an app that
+  stands still. The port kit's example, a release build, ended a stall on a
+  badge on 2026-12-30 and left its report on the card.
+- A `crash.txt` after a real crash or stall in this app.
 - A gamepad with twelve buttons in Sony's order: on the PC only, by the
   kit's test.
 
