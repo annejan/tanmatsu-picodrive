@@ -11,6 +11,8 @@
 // PD_FAST=1 uses the fast renderer; PD_SND=file writes the sound (stereo, 16 bits, the rate given).
 // PD_MEM=1 saves and loads the state through memory (pd_core_state_to_memory());
 // PD_REGION=n is pd_core_region(n).
+// PD_STEPS=1 reads the ROM as the badge does, with a sign of life at each
+// 256 KB (pd_core_on_load()), and says how many came.
 // PD_SRAM=file reads the battery RAM from that file before the first frame and
 // writes it after the last (the badge's safefile.c is not in this build).
 // PD_CSV=file writes a line a frame: frame, host instructions of this thread
@@ -118,6 +120,12 @@ static bool state_io(const char* path, bool save) {
     return pd_core_state_from_memory(buf, n);
 }
 
+static int load_steps;
+
+static void load_step(void) {
+    load_steps++;
+}
+
 int main(int argc, char** argv) {
     if (argc < 3) return 2;
     const int   frames = atoi(argv[2]);
@@ -135,11 +143,13 @@ int main(int argc, char** argv) {
     pd_core_fast_renderer(getenv("PD_FAST") != NULL);
     if (getenv("PD_REGION")) pd_core_region(atoi(getenv("PD_REGION")));
     pd_core_init(rate, sound);
+    if (getenv("PD_STEPS")) pd_core_on_load(load_step);
     const char* err = pd_core_load(argv[1]);
     if (err) {
         fprintf(stderr, "%s\n", err);
         return 1;
     }
+    if (getenv("PD_STEPS")) printf("load: %d signs of life\n", load_steps);
     if (getenv("PD_SRAM")) {
         size_t   n;
         uint8_t* d = pd_core_sram(&n);

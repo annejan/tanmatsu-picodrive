@@ -51,6 +51,10 @@ void pd_core_init(int rate, pd_sound_cb_t sound);
 // Loads a ROM file (.md .bin .gen .smd .sms .gg .sg, or one of them in a
 // .zip). NULL when it runs, else a text for the user.
 const char* pd_core_load(const char* path);
+
+// While pd_core_load() reads the ROM: `step` after each 256 KB, a sign of
+// life for whoever watches the app. NULL: the ROM is read in one piece.
+void pd_core_on_load(void (*step)(void));
 void        pd_core_unload(void);
 
 pd_system_t pd_core_system(void);

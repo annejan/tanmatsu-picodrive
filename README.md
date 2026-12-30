@@ -34,6 +34,7 @@ What the emulator writes is in `/picodrive`:
 | `games/<file name>.txt` | this game's own choices: pad, players, region, slot |
 | `settings.txt` | volume, picture, drawing, the game that was chosen last |
 | `log.txt` | the log |
+| `crash.txt` | what ended the last run, when that was a crash or a game that stood still |
 
 The saves of version 0.1 stay as they are: its battery RAM files, and its
 one state of a game, which is slot 1 now.
@@ -41,6 +42,10 @@ one state of a game, which is slot 1 now.
 **A game goes on where you left it.** When the menu opens, the whole machine
 goes to the card, beside the menu, and the next start of that game reads it
 back. *Restart*, in Options, starts the game from its beginning.
+
+**A game that stands still.** When the app does nothing at all for 30
+seconds, it writes down where it was (`crash.txt`) and goes back to the
+launcher. A menu that waits for you, however long, is not that.
 
 Battery saves go to the card two seconds after the game wrote them, when
 the menu opens and when the game is left. Every file is a new file that

@@ -1672,7 +1672,9 @@ void app_main(void) {
     esp_app_get_elf_sha256(elf, sizeof(elf));
     ESP_LOGI(TAG, "PicoDrive for the Tanmatsu %s, ELF %s", app->version, elf);
 
-    tpk_crashlog_report();
+    // After a crash or a stall the report goes to a file too: a release has
+    // no log. Without a card it only goes to the log.
+    tpk_crashlog_report_file(DATA_DIR "/crash.txt");
     tpk_crashlog_report_stall();
     tpk_sdlog_flush();
     if (crashed) {
@@ -1766,6 +1768,8 @@ void app_main(void) {
 
     pd_core_set_clock(cycles_now);
     pd_core_init((int)rate, sound_out);
+    // A large ROM from a slow card is no stall: a sign of life at each 256 KB
+    pd_core_on_load(tpk_crashlog_progress);
     ESP_LOGI(TAG, "Core ready; PSRAM %u free, internal %u free", (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
     tpk_sdlog_flush();

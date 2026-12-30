@@ -340,6 +340,18 @@ void pd_core_fast_renderer(bool on) {
     }
 }
 
+static void (*load_step)(void);
+
+static void load_progress(int percent) {
+    (void)percent;
+    load_step();
+}
+
+void pd_core_on_load(void (*step)(void)) {
+    load_step              = step;
+    PicoCartLoadProgressCB = step != NULL ? load_progress : NULL;
+}
+
 const char* pd_core_load(const char* path) {
     pd_core_unload();
     // Before the load: the load starts the chips
