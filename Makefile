@@ -23,7 +23,7 @@ endif
 # Application metadata
 APP_SLUG ?= com.annejan.picodrive
 APP_TITLE ?= PicoDrive
-APP_REVISION ?= 3
+APP_REVISION ?= 4
 APP_DIR ?= /int/apps/$(APP_SLUG)
 
 # Build parameters

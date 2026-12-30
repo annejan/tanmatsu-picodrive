@@ -1,5 +1,60 @@
 # Changes
 
+## 0.2.1 (2026-12-30)
+
+The port kit at version 0.3.1, and the stall detector works in the released
+app. The saves and settings are as in 0.2.0.
+
+- **A short press of a gamepad's button and a click of the mouse are no
+  longer lost in the menu and in the list of files.** A press that began
+  and ended while the app read a folder or drew a page was gone before, and
+  one that was still held then did nothing.
+- **An app that stands still goes back to the launcher by itself.** After 30
+  seconds without a frame, a file read or a sign of the menu, the app keeps
+  where each of its tasks was and restarts into the launcher. The code was
+  there in 0.2.0, but the released build had it switched off by a setting
+  (`CONFIG_FREERTOS_USE_TRACE_FACILITY`). A menu that waits for the player,
+  a question, a folder that is read and a ROM that loads are no stall: each
+  gives a sign of life (a ROM at each 256 KB, new in this version).
+- After a crash or a stall, what the app kept goes to
+  `/picodrive/crash.txt` as well as to the log: the released app has no
+  log. The report before it stays as `crash.old.txt`.
+- A gamepad that numbers its twelve buttons in Sony's order, such as a
+  Logitech F310 in its D mode, has the right names for its buttons now, in
+  the menu and in a game. Every other gamepad is read as before.
+- The licence file names the motion sensor's driver bmi270 (Nicolai
+  Electronics and Bosch Sensortec, BSD-3-Clause), which the board support
+  puts into every app, with its notice.
+
+Tested:
+
+- By hand on the badge, by the owner on 2026-12-30, in a build of 0.2.0's
+  code with the port kit at 0.3.1: two quick taps of the gamepad while a
+  folder loads, the menu opened with a button held, back to the game, and
+  a click of the mouse. All four were good; about the last: "works great".
+  That build had the stall detector off, as 0.2.0.
+- On the PC: the kit's own test plays short presses and clicks through its
+  real USB code and its real menu. Every page of this app's menu by the
+  keys alone, by a gamepad alone and by a mouse alone
+  (`tools/host/test_menu.sh`). A ROM read in steps of 256 KB gives the same
+  picture and the same state file as one read in one piece, and a sign of
+  life for each step (`tools/host/check.sh`, 28 free and own test ROMs, and
+  a zipped one of 4 MB by hand). The files of 0.1.1 and of 0.2.0 still load
+  (`tools/host/test_compat.sh`).
+- The release build has the stall detector's task in it
+  (`check-stall-detector.py` of the tanmatsu skill on its ELF).
+
+Not tested:
+
+- The stall detector on the badge in this app: that it stays quiet while a
+  menu waits for a minute or more, and that it ends an app that stands
+  still. The port kit's example, a release build, ended a stall on a badge
+  on 2026-12-30 and left its report on the card; a menu that waits was not
+  tried there.
+- `crash.txt` on the badge in this app.
+- A gamepad with twelve buttons in Sony's order: on the PC only, by the
+  kit's test.
+
 ## 0.2.0 (2026-12-28)
 
 A new menu, and a game goes on where it was left. The battery saves, the
